@@ -318,7 +318,7 @@
     .hero {
       background-color: var(--surface);
       text-align: center;
-      padding: clamp(48px, 7.5vw, 84px) 0 clamp(44px, 6.5vw, 72px);
+      padding: clamp(22px, 3vw, 34px) 0 clamp(20px, 2.8vw, 30px);
     }
     .hero-inner {
       display: flex;
@@ -326,10 +326,10 @@
       align-items: center;
     }
     .hero-eyebrow {
-      margin: 0 0 10px;
-      font-size: 12px;
+      margin: 0 0 6px;
+      font-size: 11px;
       font-weight: 500;
-      line-height: 16px;
+      line-height: 14px;
       letter-spacing: 0.12em;
       text-transform: uppercase;
       color: var(--muted);
@@ -337,18 +337,18 @@
     h1 {
       margin: 0;
       font-family: var(--font-sans);
-      font-size: clamp(42px, 6.5vw, 64px);
+      font-size: clamp(26px, 3.2vw, 34px);
       font-weight: 600;
-      line-height: 1.05;
-      letter-spacing: -0.045em;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
       color: var(--ink-strong);
     }
     .hero-subtitle {
-      margin: 14px 0 0;
-      max-width: 480px;
-      font-size: clamp(15px, 1.8vw, 17px);
+      margin: 6px 0 0;
+      max-width: 440px;
+      font-size: 14px;
       font-weight: 400;
-      line-height: 1.55;
+      line-height: 1.45;
       letter-spacing: normal;
       color: var(--body-secondary);
       text-wrap: balance;
@@ -3054,20 +3054,24 @@
     windowScrollRaf = requestAnimationFrame(step);
   }
 
-  function centerMainDatePickerInViewport() {
-    const dateTrigger = document.getElementById("taskDateTrigger");
-    const dateMenu = document.getElementById("taskDateMenu");
-    if (!dateTrigger || !dateMenu) return;
+  function centerMainPopoverInViewport(triggerId, menuId) {
+    const triggerEl = document.getElementById(triggerId);
+    const menuEl = document.getElementById(menuId);
+    if (!triggerEl || !menuEl) return;
 
     requestAnimationFrame(() => {
-      const triggerRect = dateTrigger.getBoundingClientRect();
-      const menuHeight = dateMenu.offsetHeight || 340;
-      const calendarCenterInViewport = triggerRect.bottom + 6 + (menuHeight / 2);
+      const triggerRect = triggerEl.getBoundingClientRect();
+      const menuHeight = menuEl.offsetHeight || 340;
+      const popoverCenterInViewport = triggerRect.bottom + 6 + (menuHeight / 2);
       const viewportCenter = window.innerHeight / 2;
-      const deltaY = calendarCenterInViewport - viewportCenter;
+      const deltaY = popoverCenterInViewport - viewportCenter;
       const currentY = window.scrollY || window.pageYOffset || 0;
       smoothScrollWindowTo(currentY + deltaY, 420, 'easeOutCubic');
     });
+  }
+
+  function centerMainDatePickerInViewport() {
+    centerMainPopoverInViewport("taskDateTrigger", "taskDateMenu");
   }
 
   function smoothScrollToCreatedItem(el) {
@@ -3265,6 +3269,7 @@
         setCustomTime(document.getElementById("taskTime").value || "23:59");
         renderTimePicker();
         wrapper.classList.add("open");
+        centerMainPopoverInViewport("taskTimeTrigger", "taskTimeMenu");
       }
     });
     hourContainer.addEventListener("click", (e) => {
@@ -3322,6 +3327,7 @@
         taskSubjectOpenedOnFocus = true;
         renderTaskSubjectDropdown('', false);
         taskWrapper.classList.add("open");
+        centerMainPopoverInViewport("taskSubject", "taskSubjectMenu");
       }
     });
 
@@ -3332,6 +3338,7 @@
         closeAllDropdowns([taskWrapper]);
         renderTaskSubjectDropdown('', false);
         taskWrapper.classList.add("open");
+        centerMainPopoverInViewport("taskSubject", "taskSubjectMenu");
         taskSubjectOpenedOnFocus = false;
         return;
       }
@@ -3369,6 +3376,7 @@
         resetTaskSubjectReadonly();
         renderTaskSubjectDropdown('', false);
         taskWrapper.classList.add("open");
+        centerMainPopoverInViewport("taskSubject", "taskSubjectMenu");
       }
     });
 
@@ -3391,7 +3399,11 @@
       e.stopPropagation();
       const isOpen = noteWrapper.classList.contains("open");
       closeAllDropdowns();
-      if (!isOpen) { renderNoteSubjectDropdown(); noteWrapper.classList.add("open"); }
+      if (!isOpen) {
+        renderNoteSubjectDropdown();
+        noteWrapper.classList.add("open");
+        centerMainPopoverInViewport("noteSubjectTrigger", "noteSubjectMenu");
+      }
     });
     document.getElementById("noteSubjectMenu").addEventListener("click", (e) => {
       const item = e.target.closest(".dropdown-item");
