@@ -2011,12 +2011,12 @@
       <a href="#section-notes" class="nav-link">Quick Memos</a>
     </div>
     <div class="nav-right">
-      <div class="timeis-widget" id="timeisWidget" title="Standard Real-time Clock">
+      <div class="timeis-widget" id="timeisWidget" title="Standard Real-time Clock" style="display: none;">
         <span class="timeis-clock" id="timeisClock">--:--:--</span>
         <div class="timeis-divider" aria-hidden="true"></div>
         <div class="timeis-date" id="timeisDate">-- --- ----</div>
       </div>
-      <button type="button" class="notif-btn" id="notifBtn" onclick="openNotifModal()" aria-label="Deadline Notifications" title="Notifications">
+      <button type="button" class="notif-btn" id="notifBtn" onclick="openNotifModal()" aria-label="Deadline Notifications" title="Notifications" style="display: none;">
         <svg class="icon"><use href="#i-bell"/></svg>
         <span class="notif-dot" id="notifDot"></span>
       </button>
@@ -2533,7 +2533,7 @@
         </div>
       </div>
       <button type="button" class="btn btn-block btn-compact" onclick="saveUserProfile()">Save Profile</button>
-      <button type="button" class="btn btn-danger btn-block btn-compact" onclick="signOutGoogle()">Sign Out</button>
+      <button type="button" class="btn btn-danger btn-block btn-compact" onclick="confirmSignOutGoogle()">Sign Out</button>
     </div>
     <button type="button" class="btn btn-secondary-2 btn-block btn-compact" onclick="closeAuthModal()">Close</button>
   </div>
@@ -3181,10 +3181,14 @@
   }
 
   // --- Confirmation Modal ---
-  function showDeleteConfirm(message, onConfirm) {
+  function showDeleteConfirm(message, onConfirm, opts = {}) {
     const modal = document.getElementById("confirmModal");
+    const titleEl = document.getElementById("confirmModalTitle");
     const desc = document.getElementById("confirmModalDesc");
+    const actionBtn = document.getElementById("confirmActionBtn");
+    if (titleEl) titleEl.textContent = opts.title || "Confirm Removal";
     if (desc) desc.textContent = message;
+    if (actionBtn) actionBtn.textContent = opts.confirmText || "Delete";
     pendingConfirmAction = onConfirm;
     modal.classList.add("active");
   }
@@ -3938,9 +3942,18 @@
     }, 220);
   }
 
+  function requireAuth() {
+    if (currentUser) return true;
+    playUiSound("error");
+    showToastNotification("Please sign in with Google to save changes", "info");
+    openAuthModal();
+    return false;
+  }
+
   // --- Task Handlers ---
   function handleAddTask(e) {
     e.preventDefault();
+    if (!requireAuth()) return;
     const subInput = document.getElementById("taskSubject");
     const platInput = document.getElementById("taskPlatform");
     const nameInput = document.getElementById("taskName");
@@ -4034,6 +4047,7 @@
   }
 
   function handleToggleTask(id) {
+    if (!requireAuth()) return;
     const t = tasksStore.get(String(id));
     if (!t) return;
     const nextStatus = t.status === 'completed' ? 'pending' : 'completed';
@@ -4067,6 +4081,7 @@
   }
 
   function handleDeleteTask(id) {
+    if (!requireAuth()) return;
     playUiSound("delete");
     const tid = String(id);
     const existing = tasksStore.get(tid);
@@ -4097,6 +4112,7 @@
   // --- Note Handlers ---
   function handleAddNote(e) {
     e.preventDefault();
+    if (!requireAuth()) return;
     const noteEl = document.getElementById("noteText");
     const content = noteEl.value.trim();
     if (!content) {
@@ -4144,6 +4160,7 @@
   }
 
   function handleDeleteNote(id) {
+    if (!requireAuth()) return;
     playUiSound("delete");
     const mid = String(id);
     const existing = memosStore.get(mid);
@@ -4177,6 +4194,7 @@
 
   // --- Subject Handlers ---
   function handleAddSubject() {
+    if (!requireAuth()) return;
     const input = document.getElementById("newSubName");
     const name = input.value.trim();
     if (!name) {
@@ -4222,6 +4240,7 @@
   }
 
   function handleDeleteSubject(id, name) {
+    if (!requireAuth()) return;
     playUiSound("delete");
     const sid = String(id);
     const existing = subjectsStore.get(sid);
@@ -5029,6 +5048,7 @@
 
   function handleSaveTaskEdit(e) {
     e.preventDefault();
+    if (!requireAuth()) return;
     const id = document.getElementById("editTaskId").value;
     const subEl = document.getElementById("editTaskSubject");
     const platEl = document.getElementById("editTaskPlatform");
@@ -5139,6 +5159,7 @@
 
   function handleSaveMemoEdit(e) {
     e.preventDefault();
+    if (!requireAuth()) return;
     const id = document.getElementById("editMemoId").value;
     const newSubj = document.getElementById("editNoteSubject").value.trim();
     const noteEl = document.getElementById("editNoteText");
@@ -5243,8 +5264,6 @@
               lastLoginAt: Date.now()
             }).catch(() => {});
             closeAuthModal();
-          } else {
-            openAuthModal();
           }
           detachFirebaseListeners();
           setupFirebaseRealtimeListeners();
@@ -5293,7 +5312,12 @@
     const lastLabel = document.getElementById('authLastAccountLabel');
     const otherLabel = document.getElementById('authOtherAccountLabel');
     const nameInput = document.getElementById('profileNameInput');
+    const timeWidget = document.getElementById('timeisWidget');
+    const notifBtn = document.getElementById('notifBtn');
     const savedEmail = (() => { try { return localStorage.getItem('minidesk_user_email') || ''; } catch (_) { return ''; } })();
+
+    if (timeWidget) timeWidget.style.display = currentUser ? '' : 'none';
+    if (notifBtn) notifBtn.style.display = currentUser ? '' : 'none';
 
     if (currentUser) {
       const custom = getSavedCustomProfile(currentUser.uid);
@@ -5339,11 +5363,14 @@
   }
 
   function updateHeroGreeting() {
+    const eyebrowEl = document.getElementById('heroEyebrow');
     const titleEl = document.getElementById('heroTitle');
+    const subtitleEl = document.getElementById('heroSubtitle');
     const tipEl = document.getElementById('heroTip');
     if (!titleEl) return;
 
     if (currentUser) {
+      applyRandomWelcome();
       const custom = getSavedCustomProfile(currentUser.uid);
       if (custom.displayName && custom.displayName.trim()) {
         titleEl.textContent = custom.displayName.trim();
@@ -5352,11 +5379,19 @@
         const googleFirst = (currentUser.displayName || '').trim().split(/\s+/)[0];
         const emailNick = (currentUser.email || '').split('@')[0];
         titleEl.textContent = googleFirst || emailNick || 'Minidesk';
-        if (tipEl) tipEl.style.display = 'block';
+        if (tipEl) {
+          tipEl.innerHTML = 'Tip: Set your nickname in <button type="button" class="hero-tip-link" onclick="openAuthModal()">Profile</button>';
+          tipEl.style.display = 'block';
+        }
       }
     } else {
+      if (eyebrowEl) eyebrowEl.textContent = 'Welcome';
       titleEl.textContent = 'Minidesk';
-      if (tipEl) tipEl.style.display = 'none';
+      if (subtitleEl) subtitleEl.textContent = 'Explore the workspace, or sign in with Google to save your work.';
+      if (tipEl) {
+        tipEl.innerHTML = '<button type="button" class="hero-tip-link" onclick="openAuthModal()">Sign in with Google</button> to sync your tasks and notes.';
+        tipEl.style.display = 'block';
+      }
     }
   }
 
@@ -5448,6 +5483,14 @@
         showToastNotification(err.message || 'Sign in failed', 'warning');
       }
     }
+  }
+
+  function confirmSignOutGoogle() {
+    closeAuthModal();
+    showDeleteConfirm('Are you sure you want to sign out?', () => signOutGoogle(), {
+      title: 'Sign Out',
+      confirmText: 'Sign Out'
+    });
   }
 
   async function signOutGoogle() {
@@ -5648,6 +5691,19 @@
 
   function setupFirebaseRealtimeListeners() {
     if (!firebaseDb) return;
+    if (!currentUser) {
+      subjectsStore.clear();
+      tasksStore.clear();
+      memosStore.clear();
+      renderedMemoIds.clear();
+      renderAllSubjectDropdowns();
+      applySortAndRender();
+      const noteList = document.getElementById("noteList");
+      if (noteList) noteList.innerHTML = '<div class="empty-state">No memos recorded</div>';
+      updateCounts();
+      initialFirebaseLoadDone = true;
+      return;
+    }
     const basePath = getFirebaseBasePath();
     const tasksRef = firebaseDb.ref(basePath + '/tasks');
     const memosRef = firebaseDb.ref(basePath + '/memos');
