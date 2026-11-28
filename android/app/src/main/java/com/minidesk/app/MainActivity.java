@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
         chromeIntent.setPackage("com.android.chrome");
         Bundle customTabExtras = new Bundle();
         customTabExtras.putBinder("android.support.customtabs.extra.SESSION", null);
+        customTabExtras.putInt("android.support.customtabs.extra.TOOLBAR_COLOR", Color.WHITE);
         chromeIntent.putExtras(customTabExtras);
         try {
             startActivity(chromeIntent);

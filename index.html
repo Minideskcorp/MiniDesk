@@ -5575,25 +5575,36 @@
     return 'intent://auth?' + params.toString() + '#Intent;scheme=minidesk;package=com.minidesk.app;end';
   }
 
-  function showApkAuthOverlay(message, actionLabel, onAction, hrefUrl) {
+  function showApkAuthOverlay(message, actionLabel, onAction, hrefUrl, showGoogleIcon = false) {
     let overlay = document.getElementById('apkAuthOverlay');
     if (!overlay) {
       overlay = document.createElement('div');
       overlay.id = 'apkAuthOverlay';
       overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;color:#111827;';
-      overlay.innerHTML = '<div style="max-width:340px;width:100%;display:flex;flex-direction:column;align-items:center;gap:14px;">'
-        + '<svg viewBox="0 0 504 320" style="width:52px;height:34px;color:#111827;"><use href="#brand-mn"/></svg>'
+      overlay.innerHTML = '<div style="max-width:340px;width:100%;display:flex;flex-direction:column;align-items:center;gap:16px;">'
+        + '<svg viewBox="0 0 504 320" style="width:54px;height:36px;color:#111827;"><use href="#brand-mn"/></svg>'
         + '<p id="apkAuthOverlayMsg" style="margin:0;font-size:15px;font-weight:500;line-height:1.5;color:#374151;"></p>'
-        + '<a id="apkAuthOverlayBtn" style="display:none;align-items:center;justify-content:center;gap:8px;padding:11px 20px;border-radius:10px;background:#111827;color:#fff;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;border:none;"></a>'
+        + '<a id="apkAuthOverlayBtn" style="display:none;align-items:center;justify-content:center;gap:10px;width:100%;max-width:260px;padding:12px 20px;border-radius:12px;background:#fff;color:#111827;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;border:1px solid #d1d5db;box-shadow:0 1px 2px rgba(0,0,0,0.05);">'
+        + '<svg id="apkAuthGoogleIcon" viewBox="0 0 256 262" style="width:18px;height:18px;flex:none;display:none;" aria-hidden="true">'
+        + '<path d="M255.878,133.451 C255.878,122.717 255.007,114.884 253.122,106.761 L130.55,106.761 L130.55,155.209 L202.497,155.209 C201.047,167.249 193.214,185.381 175.807,197.565 L175.563,199.187 L214.318,229.21 L217.003,229.478 C241.662,206.704 255.878,173.196 255.878,133.451" fill="#4285F4"/>'
+        + '<path d="M130.55,261.1 C165.798,261.1 195.389,249.495 217.003,229.478 L175.807,197.565 C164.783,205.253 149.987,210.62 130.55,210.62 C96.027,210.62 66.726,187.847 56.281,156.37 L54.75,156.5 L14.452,187.687 L13.925,189.152 C35.393,231.798 79.49,261.1 130.55,261.1" fill="#34A853"/>'
+        + '<path d="M56.281,156.37 C53.525,148.247 51.93,139.543 51.93,130.55 C51.93,121.556 53.525,112.853 56.136,104.73 L56.063,103 L15.26,71.312 L13.925,71.947 C5.077,89.644 0,109.517 0,130.55 C0,151.583 5.077,171.455 13.925,189.152 L56.281,156.37" fill="#FBBC05"/>'
+        + '<path d="M130.55,50.479 C155.064,50.479 171.6,61.068 181.029,69.917 L217.873,33.943 C195.245,12.91 165.798,0 130.55,0 C79.49,0 35.393,29.301 13.925,71.947 L56.136,104.73 C66.726,73.253 96.027,50.479 130.55,50.479" fill="#EB4335"/>'
+        + '</svg>'
+        + '<span id="apkAuthOverlayBtnText"></span>'
+        + '</a>'
         + '</div>';
       document.body.appendChild(overlay);
     }
     const msgEl = document.getElementById('apkAuthOverlayMsg');
     const btnEl = document.getElementById('apkAuthOverlayBtn');
+    const btnTextEl = document.getElementById('apkAuthOverlayBtnText');
+    const iconEl = document.getElementById('apkAuthGoogleIcon');
     if (msgEl) msgEl.textContent = message;
+    if (iconEl) iconEl.style.display = showGoogleIcon ? 'block' : 'none';
     if (btnEl) {
       if (actionLabel) {
-        btnEl.textContent = actionLabel;
+        if (btnTextEl) btnTextEl.textContent = actionLabel;
         btnEl.style.display = 'inline-flex';
         btnEl.href = hrefUrl || '#';
         btnEl.onclick = onAction ? (e) => { if (!hrefUrl) e.preventDefault(); onAction(e); } : null;
@@ -5617,7 +5628,8 @@
         errMsg ? 'Sign-in could not complete. Returning to Minidesk' : 'Sign-in complete. Opening Minidesk',
         'Return to Minidesk',
         () => { window.location.href = intentUrl; },
-        intentUrl
+        intentUrl,
+        false
       );
       window.location.href = customSchemeUrl;
       setTimeout(() => {
@@ -5633,40 +5645,33 @@
       return p;
     };
 
-    const startGooglePopup = async () => {
-      showApkAuthOverlay('Choose your Google account', null, null, null);
-      try {
-        const popupRes = await firebaseAuth.signInWithPopup(makeProvider());
-        const cred = firebase.auth.GoogleAuthProvider.credentialFromResult(popupRes) || (popupRes && popupRes.credential);
-        if (cred && (cred.idToken || cred.accessToken)) {
-          completeAndReturnToApk(cred, '');
-        } else {
-          completeAndReturnToApk(null, 'No Google credential returned');
-        }
-      } catch (popErr) {
-        if (popErr && (popErr.code === 'auth/popup-blocked' || popErr.code === 'auth/cancelled-popup-request')) {
-          showApkAuthOverlay(
-            'Continue with Google to sign in to Minidesk',
-            'Continue with Google',
-            () => startGooglePopup(),
-            null
-          );
-          return;
-        }
-        if (popErr && popErr.code === 'auth/popup-closed-by-user') {
-          showApkAuthOverlay(
-            'Continue with Google to sign in to Minidesk',
-            'Continue with Google',
-            () => startGooglePopup(),
-            null
-          );
-          return;
-        }
-        completeAndReturnToApk(null, (popErr && popErr.message) || 'Sign in failed');
-      }
+    const showTapPrompt = () => {
+      showApkAuthOverlay(
+        'Tap below to choose your Google account',
+        'Sign in with Google',
+        () => {
+          showApkAuthOverlay('Waiting for Google Sign-In', null, null, null, false);
+          firebaseAuth.signInWithPopup(makeProvider()).then(popupRes => {
+            const cred = firebase.auth.GoogleAuthProvider.credentialFromResult(popupRes) || (popupRes && popupRes.credential);
+            if (cred && (cred.idToken || cred.accessToken)) {
+              completeAndReturnToApk(cred, '');
+            } else {
+              completeAndReturnToApk(null, 'No Google credential returned');
+            }
+          }).catch(popErr => {
+            if (popErr && (popErr.code === 'auth/popup-closed-by-user' || popErr.code === 'auth/cancelled-popup-request' || popErr.code === 'auth/popup-blocked')) {
+              showTapPrompt();
+              return;
+            }
+            completeAndReturnToApk(null, (popErr && popErr.message) || 'Sign in failed');
+          });
+        },
+        null,
+        true
+      );
     };
 
-    startGooglePopup();
+    showTapPrompt();
   }
 
   window.handleNativeAuthCallback = async function(payload) {
