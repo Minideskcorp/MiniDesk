@@ -1715,6 +1715,59 @@
       background-color: var(--surface-warm);
       border-color: rgba(0, 0, 0, 0.18);
     }
+    .auth-brand-logo {
+      display: block;
+      width: 44px;
+      height: 28px;
+      margin: 0 auto 12px;
+      color: var(--ink);
+    }
+    .profile-avatar-row {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .profile-avatar-preview {
+      width: 64px;
+      height: 64px;
+      border-radius: var(--radius-full);
+      background-color: var(--surface-warm);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--ink-strong);
+      overflow: hidden;
+    }
+    .profile-avatar-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .profile-photo-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .profile-photo-btn {
+      background: transparent;
+      border: none;
+      padding: 4px 8px;
+      border-radius: var(--radius-xs);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--primary-link);
+      cursor: pointer;
+    }
+    .profile-photo-btn:hover { background-color: var(--primary-tint-hover); }
+    .profile-photo-btn.muted { color: var(--body-secondary); }
+    .profile-photo-btn.muted:hover { background-color: var(--ghost-hover); }
 
     .notif-list {
       display: flex;
@@ -2402,28 +2455,50 @@
   </div>
 </div>
 
-<!-- GOOGLE AUTH MODAL -->
+<!-- GOOGLE AUTH & PROFILE MODAL -->
 <div class="modal-wrap" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
   <div class="modal modal-apk">
     <div>
-      <div class="apk-app-icon-tile" aria-hidden="true">
-        <svg viewBox="0 0 504 320"><use href="#brand-mn"/></svg>
-      </div>
+      <svg class="auth-brand-logo" viewBox="0 0 504 320" aria-hidden="true"><use href="#brand-mn"/></svg>
       <h3 class="apk-modal-title" id="authModalTitle">Minidesk Account</h3>
       <p class="apk-modal-subtitle" id="authModalSubtitle">Sign in with Google to sync your personal workspace.</p>
     </div>
-    <div id="authSignedOutBox" style="display: flex; flex-direction: column; gap: 10px;">
-      <button type="button" class="google-signin-btn" onclick="signInWithGoogle()">
+    <div id="authSignedOutBox" style="display: flex; flex-direction: column; gap: 8px;">
+      <button type="button" class="google-signin-btn" id="authLastAccountBtn" onclick="signInWithGoogle('saved')" style="display: none;">
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
           <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
           <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
           <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
           <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
         </svg>
-        <span>Continue with Google</span>
+        <span id="authLastAccountLabel">Continue with Google</span>
+      </button>
+      <button type="button" class="google-signin-btn" id="authOtherAccountBtn" onclick="signInWithGoogle('select')">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+        </svg>
+        <span id="authOtherAccountLabel">Continue with Google</span>
       </button>
     </div>
-    <div id="authSignedInBox" style="display: none; flex-direction: column; gap: 10px;">
+    <div id="authSignedInBox" style="display: none; flex-direction: column; gap: 12px; text-align: left;">
+      <div class="profile-avatar-row">
+        <div class="profile-avatar-preview" id="profileAvatarPreview">U</div>
+        <div class="profile-photo-actions">
+          <input type="file" id="profileAvatarFile" accept="image/*" style="display:none" onchange="handleProfileAvatarUpload(event)">
+          <button type="button" class="profile-photo-btn" onclick="document.getElementById('profileAvatarFile').click()">Change Photo</button>
+          <button type="button" class="profile-photo-btn muted" onclick="resetProfileAvatar()">Use Google Photo</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="profileNameInput">Display Name</label>
+        <div class="control">
+          <input type="text" id="profileNameInput" placeholder="Your name..." autocomplete="off">
+        </div>
+      </div>
+      <button type="button" class="btn btn-block" onclick="saveUserProfile()">Save Profile</button>
       <button type="button" class="btn btn-danger btn-block" onclick="signOutGoogle()">Sign Out</button>
     </div>
     <button type="button" class="btn btn-secondary-2 btn-block" onclick="closeAuthModal()">Close</button>
@@ -5115,6 +5190,18 @@
               localStorage.setItem('minidesk_user_email', user.email || '');
               localStorage.setItem('minidesk_user_uid', user.uid || '');
             } catch (_) {}
+            firebaseDb.ref('minidesk/users/' + user.uid + '/profile').once('value').then(snap => {
+              const val = snap.val();
+              const customData = {};
+              if (val && typeof val === 'object') {
+                if (val.customName) customData.displayName = val.customName;
+                if (val.customPhoto) customData.photoURL = val.customPhoto;
+              }
+              if (Object.keys(customData).length > 0) {
+                try { localStorage.setItem('minidesk_profile_' + user.uid, JSON.stringify(customData)); } catch (_) {}
+                updateAuthUI();
+              }
+            }).catch(() => {});
             firebaseDb.ref('minidesk/users/' + user.uid + '/profile').update({
               email: user.email || '',
               displayName: user.displayName || '',
@@ -5144,40 +5231,124 @@
     initialFirebaseLoadDone = false;
   }
 
+  let pendingAvatarDraft = null;
+
+  function getSavedCustomProfile(uid) {
+    if (!uid) return {};
+    try { return JSON.parse(localStorage.getItem('minidesk_profile_' + uid) || '{}'); } catch (_) { return {}; }
+  }
+
+  function renderProfilePreview(name, photoUrl) {
+    const preview = document.getElementById('profileAvatarPreview');
+    if (!preview) return;
+    if (photoUrl) {
+      preview.innerHTML = `<img src="${esc(photoUrl)}" alt="">`;
+    } else {
+      preview.textContent = (name || 'U').charAt(0).toUpperCase();
+    }
+  }
+
   function updateAuthUI() {
     const avatarEl = document.getElementById('userAvatarEl');
     const labelEl = document.getElementById('userLabelEl');
+    const titleEl = document.getElementById('authModalTitle');
     const subtitleEl = document.getElementById('authModalSubtitle');
     const signedOutBox = document.getElementById('authSignedOutBox');
     const signedInBox = document.getElementById('authSignedInBox');
+    const lastBtn = document.getElementById('authLastAccountBtn');
+    const lastLabel = document.getElementById('authLastAccountLabel');
+    const otherLabel = document.getElementById('authOtherAccountLabel');
+    const nameInput = document.getElementById('profileNameInput');
     const savedEmail = (() => { try { return localStorage.getItem('minidesk_user_email') || ''; } catch (_) { return ''; } })();
 
     if (currentUser) {
-      const name = currentUser.displayName || currentUser.email || 'Account';
+      const custom = getSavedCustomProfile(currentUser.uid);
+      const name = custom.displayName || currentUser.displayName || currentUser.email || 'Account';
+      const photo = custom.photoURL || currentUser.photoURL || '';
+      if (titleEl) titleEl.textContent = 'Profile';
       if (labelEl) labelEl.textContent = name.split(' ')[0];
       if (avatarEl) {
-        if (currentUser.photoURL) {
-          avatarEl.innerHTML = `<img src="${esc(currentUser.photoURL)}" alt="">`;
-        } else {
-          avatarEl.textContent = name.charAt(0).toUpperCase();
-        }
+        if (photo) avatarEl.innerHTML = `<img src="${esc(photo)}" alt="">`;
+        else avatarEl.textContent = name.charAt(0).toUpperCase();
       }
       if (subtitleEl) subtitleEl.textContent = currentUser.email || name;
+      if (nameInput) nameInput.value = name;
+      pendingAvatarDraft = photo;
+      renderProfilePreview(name, photo);
       if (signedOutBox) signedOutBox.style.display = 'none';
       if (signedInBox) signedInBox.style.display = 'flex';
     } else {
+      if (titleEl) titleEl.textContent = 'Minidesk Account';
       if (labelEl) labelEl.textContent = 'Sign in';
       if (avatarEl) {
         avatarEl.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>`;
       }
       if (subtitleEl) {
         subtitleEl.textContent = savedEmail
-          ? `Last signed in: ${savedEmail}`
+          ? 'Choose an account to continue.'
           : 'Sign in with Google to sync your personal workspace.';
+      }
+      if (lastBtn && lastLabel && otherLabel) {
+        if (savedEmail) {
+          lastLabel.textContent = `Continue as ${savedEmail}`;
+          lastBtn.style.display = 'inline-flex';
+          otherLabel.textContent = 'Use another Google account';
+        } else {
+          lastBtn.style.display = 'none';
+          otherLabel.textContent = 'Continue with Google';
+        }
       }
       if (signedOutBox) signedOutBox.style.display = 'flex';
       if (signedInBox) signedInBox.style.display = 'none';
     }
+  }
+
+  function handleProfileAvatarUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        pendingAvatarDraft = canvas.toDataURL('image/jpeg', 0.85);
+        renderProfilePreview(document.getElementById('profileNameInput')?.value, pendingAvatarDraft);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function resetProfileAvatar() {
+    pendingAvatarDraft = currentUser?.photoURL || '';
+    renderProfilePreview(document.getElementById('profileNameInput')?.value, pendingAvatarDraft);
+  }
+
+  function saveUserProfile() {
+    if (!currentUser) return;
+    const newName = (document.getElementById('profileNameInput')?.value || '').trim() || currentUser.displayName || currentUser.email || 'Account';
+    const newPhoto = pendingAvatarDraft !== null ? pendingAvatarDraft : (currentUser.photoURL || '');
+    const customData = { displayName: newName, photoURL: newPhoto };
+    try { localStorage.setItem('minidesk_profile_' + currentUser.uid, JSON.stringify(customData)); } catch (_) {}
+    if (isFirebaseReady && firebaseDb) {
+      firebaseDb.ref('minidesk/users/' + currentUser.uid + '/profile').update({
+        customName: newName,
+        customPhoto: newPhoto,
+        updatedAt: Date.now()
+      }).catch(() => {});
+    }
+    updateAuthUI();
+    playUiSound('success');
+    showToastNotification('Profile updated', 'success');
+    closeAuthModal();
   }
 
   function openAuthModal() {
@@ -5188,14 +5359,18 @@
     document.getElementById('authModal')?.classList.remove('active');
   }
 
-  async function signInWithGoogle() {
+  async function signInWithGoogle(mode = 'saved') {
     if (!firebaseAuth) {
       showToastNotification('Auth is not available', 'warning');
       return;
     }
     const provider = new firebase.auth.GoogleAuthProvider();
     const savedEmail = (() => { try { return localStorage.getItem('minidesk_user_email') || ''; } catch (_) { return ''; } })();
-    if (savedEmail) provider.setCustomParameters({ login_hint: savedEmail });
+    if (mode === 'saved' && savedEmail) {
+      provider.setCustomParameters({ login_hint: savedEmail });
+    } else {
+      provider.setCustomParameters({ prompt: 'select_account' });
+    }
 
     try {
       await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
