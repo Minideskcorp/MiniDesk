@@ -1796,9 +1796,11 @@
       color: var(--primary-link);
       cursor: pointer;
     }
-    .profile-photo-btn:hover { background-color: var(--primary-tint-hover); }
+    .profile-photo-btn:hover,
+    .profile-photo-btn:active { background: transparent; opacity: 0.72; }
     .profile-photo-btn.muted { color: var(--body-secondary); }
-    .profile-photo-btn.muted:hover { background-color: var(--ghost-hover); }
+    .profile-photo-btn.muted:hover,
+    .profile-photo-btn.muted:active { background: transparent; opacity: 0.72; }
 
     .notif-list {
       display: flex;
