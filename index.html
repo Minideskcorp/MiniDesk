@@ -5625,8 +5625,8 @@
       const customSchemeUrl = buildApkReturnUrl(idToken, accessToken, errMsg || '');
       const intentUrl = buildApkReturnIntent(idToken, accessToken, errMsg || '');
       showApkAuthOverlay(
-        errMsg ? 'Could not sign in. Returning to Minidesk' : 'Signed in. Returning to Minidesk',
-        'Return to Minidesk',
+        errMsg ? 'Could not sign in' : 'Signed in successfully',
+        'Open Minidesk',
         () => { window.location.href = intentUrl; },
         intentUrl,
         false
