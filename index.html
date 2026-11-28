@@ -1801,6 +1801,11 @@
     .profile-photo-btn.muted { color: var(--body-secondary); }
     .profile-photo-btn.muted:hover,
     .profile-photo-btn.muted:active { background: transparent; opacity: 0.72; }
+    .btn-compact {
+      min-height: 36px !important;
+      padding: 6px 14px !important;
+      font-size: 13px !important;
+    }
 
     .notif-list {
       display: flex;
@@ -2527,10 +2532,10 @@
           <input type="text" id="profileNameInput" placeholder="Your name..." autocomplete="off" style="text-align: center; padding: 0 14px; -webkit-mask-image: none; mask-image: none;">
         </div>
       </div>
-      <button type="button" class="btn btn-block" onclick="saveUserProfile()">Save Profile</button>
-      <button type="button" class="btn btn-danger btn-block" onclick="signOutGoogle()">Sign Out</button>
+      <button type="button" class="btn btn-block btn-compact" onclick="saveUserProfile()">Save Profile</button>
+      <button type="button" class="btn btn-danger btn-block btn-compact" onclick="signOutGoogle()">Sign Out</button>
     </div>
-    <button type="button" class="btn btn-secondary-2 btn-block" onclick="closeAuthModal()">Close</button>
+    <button type="button" class="btn btn-secondary-2 btn-block btn-compact" onclick="closeAuthModal()">Close</button>
   </div>
 </div>
 
