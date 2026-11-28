@@ -2246,8 +2246,9 @@
       <span class="apk-btn-badge" aria-hidden="true">
         <svg viewBox="0 0 504 320"><use href="#brand-mn"/></svg>
       </span>
-      <span>Download APK</span>
+      <span>Download App</span>
     </a>
+    <p id="apkAndroidNote" style="margin: -2px 0 0; font-size: 11px; color: var(--muted);">For Android only</p>
   </div>
 </footer>
 
@@ -5924,7 +5925,9 @@
   applyRandomWelcome();
   if (/MinideskApp/i.test(navigator.userAgent) || isAppInstalled) {
     const apkBtn = document.getElementById("apkDownloadBtn");
+    const apkNote = document.getElementById("apkAndroidNote");
     if (apkBtn) apkBtn.style.display = "none";
+    if (apkNote) apkNote.style.display = "none";
   }
   setCustomDate(todayStr());
   setCustomTime("23:59");
