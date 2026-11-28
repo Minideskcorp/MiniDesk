@@ -2248,7 +2248,6 @@
       </span>
       <span>Download App</span>
     </a>
-    <p id="apkAndroidNote" style="margin: -2px 0 0; font-size: 11px; color: var(--muted);">For Android only</p>
   </div>
 </footer>
 
@@ -4567,7 +4566,7 @@
   }
   function handleApkDownloadClick() {
     playUiSound("complete");
-    showToastNotification("Downloading Minidesk.apk...", "install");
+    showToastNotification("Downloading Minidesk for Android...", "install");
   }
   function closeApkModal() {
     document.getElementById("apkModal")?.classList.remove("active");
@@ -5925,9 +5924,7 @@
   applyRandomWelcome();
   if (/MinideskApp/i.test(navigator.userAgent) || isAppInstalled) {
     const apkBtn = document.getElementById("apkDownloadBtn");
-    const apkNote = document.getElementById("apkAndroidNote");
     if (apkBtn) apkBtn.style.display = "none";
-    if (apkNote) apkNote.style.display = "none";
   }
   setCustomDate(todayStr());
   setCustomTime("23:59");
