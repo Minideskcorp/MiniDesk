@@ -43,6 +43,7 @@ jobs:
           ZIPALIGN=$(find "$ANDROID_HOME/build-tools" -name "zipalign" | sort -V | tail -n 1)
           "$ZIPALIGN" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk /tmp/aligned.apk
           "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass pass:minidesk123 --key-pass pass:minidesk123 \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
             --out Minidesk.apk /tmp/aligned.apk
 
       - name: Upload APK Artifact

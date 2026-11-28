@@ -1547,6 +1547,7 @@
       font-size: 13px;
       font-weight: 500;
       line-height: 1.2;
+      text-decoration: none;
       cursor: pointer;
       transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
     }
@@ -2002,12 +2003,12 @@
     <svg class="footer-logo" viewBox="0 0 504 320" aria-hidden="true"><use href="#brand-mn"/></svg>
     <p class="footer-editorial">“A quiet desk makes room for clear thinking.”</p>
     <p class="copyright">Copyright &copy; 2026 Minidesk. All rights reserved.</p>
-    <button type="button" class="apk-download-btn" id="apkDownloadBtn" onclick="openApkModal()">
+    <a href="https://github.com/Minideskcorp/Minidesk/releases/latest/download/Minidesk.apk" download="Minidesk.apk" class="apk-download-btn" id="apkDownloadBtn" onclick="handleApkDownloadClick()">
       <span class="apk-btn-badge" aria-hidden="true">
         <svg viewBox="0 0 504 320"><use href="#brand-mn"/></svg>
       </span>
-      <span>Download App</span>
-    </button>
+      <span>Download APK</span>
+    </a>
   </div>
 </footer>
 
@@ -4240,6 +4241,10 @@
     }
     document.getElementById("apkModal")?.classList.add("active");
   }
+  function handleApkDownloadClick() {
+    playUiSound("complete");
+    showToastNotification("Downloading Minidesk.apk...", "install");
+  }
   function closeApkModal() {
     document.getElementById("apkModal")?.classList.remove("active");
   }
@@ -5118,6 +5123,10 @@
   }
 
   // Boot (clean initial state, synced live from Firebase)
+  if (/MinideskApp/i.test(navigator.userAgent) || isAppInstalled) {
+    const apkBtn = document.getElementById("apkDownloadBtn");
+    if (apkBtn) apkBtn.style.display = "none";
+  }
   setCustomDate(todayStr());
   setCustomTime("23:59");
   setupCustomDropdowns();
