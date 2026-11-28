@@ -5625,7 +5625,7 @@
       const customSchemeUrl = buildApkReturnUrl(idToken, accessToken, errMsg || '');
       const intentUrl = buildApkReturnIntent(idToken, accessToken, errMsg || '');
       showApkAuthOverlay(
-        errMsg ? 'Sign-in could not complete. Returning to Minidesk' : 'Sign-in complete. Opening Minidesk',
+        errMsg ? 'Could not sign in. Returning to Minidesk' : 'Signed in. Returning to Minidesk',
         'Return to Minidesk',
         () => { window.location.href = intentUrl; },
         intentUrl,
@@ -5647,10 +5647,10 @@
 
     const showTapPrompt = () => {
       showApkAuthOverlay(
-        'Tap below to choose your Google account',
-        'Sign in with Google',
+        'Sign in to continue to Minidesk',
+        'Continue with Google',
         () => {
-          showApkAuthOverlay('Waiting for Google Sign-In', null, null, null, false);
+          showApkAuthOverlay('Signing in with Google', null, null, null, false);
           firebaseAuth.signInWithPopup(makeProvider()).then(popupRes => {
             const cred = firebase.auth.GoogleAuthProvider.credentialFromResult(popupRes) || (popupRes && popupRes.credential);
             if (cred && (cred.idToken || cred.accessToken)) {
