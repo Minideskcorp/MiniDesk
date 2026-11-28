@@ -2019,9 +2019,9 @@
 <!-- Hero -->
 <header class="hero">
   <div class="container hero-inner">
-    <p class="hero-eyebrow">Personal Desk</p>
+    <p class="hero-eyebrow" id="heroEyebrow">Welcome</p>
     <h1>Minidesk</h1>
-    <p class="hero-subtitle">A quiet place for your courses, tasks, and notes.</p>
+    <p class="hero-subtitle" id="heroSubtitle">Wishing you a bright, focused, and joyful day.</p>
   </div>
 </header>
 
@@ -5829,7 +5829,52 @@
     });
   }
 
+  // ========================================================
+  // BRIGHT RANDOM WELCOME GREETINGS (30 VARIATIONS)
+  // ========================================================
+  const WELCOME_GREETINGS = [
+    { eyebrow: "Fresh Start", subtitle: "Wishing you a bright, focused, and joyful day." },
+    { eyebrow: "Good Vibes", subtitle: "One small step at a time makes today shine." },
+    { eyebrow: "Sunny Mind", subtitle: "Clear desk, light heart, ready for great things." },
+    { eyebrow: "Hello There", subtitle: "Hope today brings you calm energy and happy progress." },
+    { eyebrow: "New Page", subtitle: "Every little win today is worth celebrating." },
+    { eyebrow: "Bright Day", subtitle: "Take a deep breath — you have got this." },
+    { eyebrow: "Keep Glowing", subtitle: "Turn your plans into calm, steady progress." },
+    { eyebrow: "Welcome Back", subtitle: "Your space is ready whenever inspiration strikes." },
+    { eyebrow: "Light & Clear", subtitle: "Simple focus brings out your very best." },
+    { eyebrow: "Happy Study", subtitle: "Learning feels lighter when your desk feels calm." },
+    { eyebrow: "Stay Curious", subtitle: "Today is full of small moments to discover." },
+    { eyebrow: "Warm Welcome", subtitle: "Glad you are here — let us make today a good one." },
+    { eyebrow: "Calm Energy", subtitle: "Slow down, smile, and move at your own pace." },
+    { eyebrow: "Bright Focus", subtitle: "A peaceful mind makes every task feel easier." },
+    { eyebrow: "Shine On", subtitle: "Little efforts today bloom into big results tomorrow." },
+    { eyebrow: "Feel Good", subtitle: "Start gentle, stay steady, and enjoy your day." },
+    { eyebrow: "Open Sky", subtitle: "Make room for clarity, creativity, and joy." },
+    { eyebrow: "Today Counts", subtitle: "You are closer than you think — keep going gently." },
+    { eyebrow: "Peaceful Desk", subtitle: "Organize your thoughts and let your day flow." },
+    { eyebrow: "Spark Joy", subtitle: "Cross off one thing, smile, and enjoy the momentum." },
+    { eyebrow: "Golden Hour", subtitle: "Bring a little warmth and kindness to your goals today." },
+    { eyebrow: "Steady Pace", subtitle: "Progress does not have to be loud to be amazing." },
+    { eyebrow: "Happy Notes", subtitle: "Capture bright ideas before they float away." },
+    { eyebrow: "Clear Horizon", subtitle: "Everything you need for a great day starts right here." },
+    { eyebrow: "Mindful Flow", subtitle: "Breathe easy — one task at a time is plenty." },
+    { eyebrow: "Radiant Day", subtitle: "May today feel smooth, productive, and kind to you." },
+    { eyebrow: "Ready Set Go", subtitle: "A tidy plan leaves more time for what you love." },
+    { eyebrow: "Pure Focus", subtitle: "Quiet the noise and enjoy making things happen." },
+    { eyebrow: "Lovely Day", subtitle: "Here is to clear thinking and effortless wins." },
+    { eyebrow: "Smile First", subtitle: "Welcome to your space — make today wonderfully yours." }
+  ];
+
+  function applyRandomWelcome() {
+    const pick = WELCOME_GREETINGS[Math.floor(Math.random() * WELCOME_GREETINGS.length)];
+    const eyebrowEl = document.getElementById("heroEyebrow");
+    const subtitleEl = document.getElementById("heroSubtitle");
+    if (eyebrowEl && pick) eyebrowEl.textContent = pick.eyebrow;
+    if (subtitleEl && pick) subtitleEl.textContent = pick.subtitle;
+  }
+
   // Boot (clean initial state, synced live from Firebase)
+  applyRandomWelcome();
   if (/MinideskApp/i.test(navigator.userAgent) || isAppInstalled) {
     const apkBtn = document.getElementById("apkDownloadBtn");
     if (apkBtn) apkBtn.style.display = "none";
