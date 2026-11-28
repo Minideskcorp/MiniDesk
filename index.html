@@ -427,18 +427,21 @@
 
     /* Perfectly Centered Circular Count Badge */
     .count {
-      display: inline-grid;
-      place-items: center;
-      min-width: 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
       height: 26px;
-      padding: 0 7px;
-      border-radius: var(--radius-full);
+      min-width: 26px;
+      padding: 0;
+      border-radius: 50%;
       background-color: var(--surface-warm);
       border: 1px solid var(--border-hairline);
       font-family: var(--font-sans);
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
       line-height: 1;
+      text-align: center;
       letter-spacing: 0;
       font-variant-numeric: tabular-nums;
       color: var(--body-secondary);
