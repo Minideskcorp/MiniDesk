@@ -421,31 +421,21 @@
       letter-spacing: -0.25px;
       color: var(--ink);
       display: inline-flex;
-      align-items: center;
-      gap: 10px;
+      align-items: baseline;
+      gap: 8px;
     }
 
-    /* Perfectly Centered Circular Count Badge */
+    /* Inline Count Next to Heading */
     .count {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 25px;
-      height: 25px;
-      min-width: 25px;
+      display: inline;
       padding: 0;
-      border-radius: 50%;
-      background-color: var(--surface-warm);
-      border: 1px solid var(--border-hairline);
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-      font-size: 12px;
-      font-weight: 800;
-      line-height: 0;
-      text-align: center;
-      letter-spacing: 0;
-      color: var(--ink-strong);
-      transform: translateY(-0.5px);
-      flex: none;
+      margin: 0;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      font: inherit;
+      color: inherit;
+      font-variant-numeric: tabular-nums;
     }
 
     /* Status Summary Bar */
