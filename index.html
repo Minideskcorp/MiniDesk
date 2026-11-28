@@ -1770,12 +1770,15 @@
     .google-signin-btn span {
       min-width: 0;
       overflow: hidden;
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .google-signin-btn.is-last-account {
+      font-size: 12.5px;
+      padding: 10px 14px;
+    }
     .auth-last-email {
-      font-size: 12px;
-      font-weight: 400;
+      font-size: inherit;
+      font-weight: 500;
       color: var(--body-secondary);
     }
     .google-signin-btn:hover {
@@ -2597,9 +2600,8 @@
       <p class="apk-modal-subtitle" id="authModalSubtitle">Sign in with Google to sync your personal workspace.</p>
     </div>
     <div id="authSignedOutBox" style="display: flex; flex-direction: column; gap: 8px;">
-      <button type="button" class="google-signin-btn" id="authLastAccountBtn" onclick="signInWithGoogle('saved')" style="display: none; gap: 6px;">
-        <span>Continue as</span>
-        <span class="auth-last-email" id="authLastAccountLabel"></span>
+      <button type="button" class="google-signin-btn is-last-account" id="authLastAccountBtn" onclick="signInWithGoogle('saved')" style="display: none;">
+        <span>Continue as <strong class="auth-last-email" id="authLastAccountLabel"></strong></span>
       </button>
       <button type="button" class="google-signin-btn" id="authOtherAccountBtn" onclick="signInWithGoogle('select')">
         <svg width="18" height="18" viewBox="0 0 256 262" aria-hidden="true">
