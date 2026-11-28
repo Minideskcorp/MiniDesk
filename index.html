@@ -5624,7 +5624,6 @@
     const completeAndReturnToApk = (cred, errMsg) => {
       const idToken = cred && cred.idToken ? cred.idToken : '';
       const accessToken = cred && cred.accessToken ? cred.accessToken : '';
-      const customSchemeUrl = buildApkReturnUrl(idToken, accessToken, errMsg || '');
       const intentUrl = buildApkReturnIntent(idToken, accessToken, errMsg || '');
       showApkAuthOverlay(
         errMsg ? 'Could not sign in' : 'Signed in successfully',
@@ -5633,12 +5632,7 @@
         intentUrl,
         false
       );
-      window.location.href = customSchemeUrl;
-      setTimeout(() => {
-        if (!document.hidden) {
-          window.location.replace(intentUrl);
-        }
-      }, 450);
+      window.location.href = intentUrl;
     };
 
     const makeProvider = () => {
