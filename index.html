@@ -5325,6 +5325,12 @@
       if (typeof firebase.auth === 'function') {
         firebaseAuth = firebase.auth();
         firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+        handleApkExternalAuthFlow();
+        if (window._pendingNativeAuth) {
+          const pending = window._pendingNativeAuth;
+          window._pendingNativeAuth = null;
+          window.handleNativeAuthCallback(pending);
+        }
         firebaseAuth.onAuthStateChanged(user => {
           currentUser = user || null;
           updateAuthUI();
@@ -5541,9 +5547,165 @@
     document.getElementById('authModal')?.classList.remove('active');
   }
 
+  function isMinideskApk() {
+    return /MinideskApp\//i.test(navigator.userAgent || '');
+  }
+
+  function buildApkReturnIntent(idToken, accessToken, errorMsg) {
+    const params = new URLSearchParams();
+    if (idToken) params.set('id_token', idToken);
+    if (accessToken) params.set('access_token', accessToken);
+    if (errorMsg) params.set('error', errorMsg);
+    return 'intent://auth?' + params.toString() + '#Intent;scheme=minidesk;package=com.minidesk.app;end';
+  }
+
+  function showApkAuthOverlay(message, actionLabel, onAction, hrefUrl) {
+    let overlay = document.getElementById('apkAuthOverlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'apkAuthOverlay';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;color:#111827;';
+      overlay.innerHTML = '<div style="max-width:340px;width:100%;display:flex;flex-direction:column;align-items:center;gap:14px;">'
+        + '<svg viewBox="0 0 504 320" style="width:52px;height:34px;color:#111827;"><use href="#brand-mn"/></svg>'
+        + '<p id="apkAuthOverlayMsg" style="margin:0;font-size:15px;font-weight:500;line-height:1.5;color:#374151;"></p>'
+        + '<a id="apkAuthOverlayBtn" style="display:none;align-items:center;justify-content:center;gap:8px;padding:11px 20px;border-radius:10px;background:#111827;color:#fff;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;border:none;"></a>'
+        + '</div>';
+      document.body.appendChild(overlay);
+    }
+    const msgEl = document.getElementById('apkAuthOverlayMsg');
+    const btnEl = document.getElementById('apkAuthOverlayBtn');
+    if (msgEl) msgEl.textContent = message;
+    if (btnEl) {
+      if (actionLabel) {
+        btnEl.textContent = actionLabel;
+        btnEl.style.display = 'inline-flex';
+        btnEl.href = hrefUrl || '#';
+        btnEl.onclick = onAction ? (e) => { if (!hrefUrl) e.preventDefault(); onAction(e); } : null;
+      } else {
+        btnEl.style.display = 'none';
+      }
+    }
+  }
+
+  async function handleApkExternalAuthFlow() {
+    if (isMinideskApk() || !firebaseAuth) return;
+    const params = new URLSearchParams(window.location.search);
+    const isApkAuth = params.get('apk_auth') === '1' || (() => {
+      try { return sessionStorage.getItem('minidesk_apk_auth') === '1'; } catch (_) { return false; }
+    })();
+    if (!isApkAuth) return;
+
+    try { sessionStorage.setItem('minidesk_apk_auth', '1'); } catch (_) {}
+    showApkAuthOverlay('Connecting to Google Sign-In...', null, null, null);
+
+    const completeAndReturnToApk = (cred, errMsg) => {
+      try {
+        sessionStorage.removeItem('minidesk_apk_auth');
+        sessionStorage.removeItem('minidesk_apk_auth_started');
+      } catch (_) {}
+      const idToken = cred && cred.idToken ? cred.idToken : '';
+      const accessToken = cred && cred.accessToken ? cred.accessToken : '';
+      const intentUrl = buildApkReturnIntent(idToken, accessToken, errMsg || '');
+      showApkAuthOverlay(
+        errMsg ? 'Sign-in could not complete. Returning to Minidesk...' : 'Sign-in complete! Opening Minidesk...',
+        'Return to Minidesk',
+        () => { window.location.href = intentUrl; },
+        intentUrl
+      );
+      window.location.replace(intentUrl);
+    };
+
+    const makeProvider = () => {
+      const p = new firebase.auth.GoogleAuthProvider();
+      p.setCustomParameters({ prompt: 'select_account' });
+      return p;
+    };
+
+    try {
+      const res = await firebaseAuth.getRedirectResult();
+      if (res && res.user) {
+        const cred = firebase.auth.GoogleAuthProvider.credentialFromResult(res) || res.credential;
+        if (cred && (cred.idToken || cred.accessToken)) {
+          completeAndReturnToApk(cred, '');
+          return;
+        }
+      }
+    } catch (err) {
+      if (err && err.code && err.code !== 'auth/no-auth-event') {
+        completeAndReturnToApk(null, err.message || 'Sign in failed');
+        return;
+      }
+    }
+
+    const alreadyStarted = (() => {
+      try { return sessionStorage.getItem('minidesk_apk_auth_started') === '1'; } catch (_) { return false; }
+    })();
+
+    if (!alreadyStarted) {
+      try { sessionStorage.setItem('minidesk_apk_auth_started', '1'); } catch (_) {}
+      try {
+        await firebaseAuth.signInWithRedirect(makeProvider());
+        return;
+      } catch (_) {}
+    }
+
+    // Fallback button if redirect was blocked or returned without credential
+    showApkAuthOverlay(
+      'Choose your Google account to continue to Minidesk.',
+      'Choose Google Account',
+      async () => {
+        try {
+          const popupRes = await firebaseAuth.signInWithPopup(makeProvider());
+          const cred = firebase.auth.GoogleAuthProvider.credentialFromResult(popupRes) || (popupRes && popupRes.credential);
+          if (cred && (cred.idToken || cred.accessToken)) {
+            completeAndReturnToApk(cred, '');
+          } else {
+            completeAndReturnToApk(null, 'No Google credential returned');
+          }
+        } catch (popErr) {
+          if (popErr && popErr.code !== 'auth/popup-closed-by-user') {
+            completeAndReturnToApk(null, popErr.message || 'Sign in failed');
+          }
+        }
+      },
+      null
+    );
+  }
+
+  window.handleNativeAuthCallback = async function(payload) {
+    if (!payload) return;
+    if (!firebaseAuth) {
+      window._pendingNativeAuth = payload;
+      return;
+    }
+    if (payload.error) {
+      playUiSound('error');
+      showToastNotification(payload.error, 'warning');
+      return;
+    }
+    if (!payload.idToken && !payload.accessToken) return;
+    try {
+      const cred = firebase.auth.GoogleAuthProvider.credential(payload.idToken || null, payload.accessToken || null);
+      await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      const res = await firebaseAuth.signInWithCredential(cred);
+      if (res && res.user) {
+        playUiSound('complete');
+        showToastNotification(`Signed in as ${res.user.email}`, 'success');
+        closeAuthModal();
+      }
+    } catch (err) {
+      playUiSound('error');
+      showToastNotification((err && err.message) || 'Sign in failed', 'warning');
+    }
+  };
+
   async function signInWithGoogle(mode = 'saved') {
     if (!firebaseAuth) {
       showToastNotification('Auth is not available', 'warning');
+      return;
+    }
+    if (isMinideskApk()) {
+      window.location.href = 'https://minideskcorp.github.io/Minidesk/?apk_auth=1&ts=' + Date.now();
       return;
     }
     const provider = new firebase.auth.GoogleAuthProvider();

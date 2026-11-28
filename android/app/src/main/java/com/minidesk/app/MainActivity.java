@@ -2,6 +2,7 @@ package com.minidesk.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -14,11 +15,14 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
 
     private static final String APP_URL = "https://minideskcorp.github.io/Minidesk/";
     private WebView webView;
+    private boolean pageFinished = false;
+    private String pendingAuthJson = null;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -57,6 +61,10 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String host = uri.getHost();
+                if ("1".equals(uri.getQueryParameter("apk_auth"))) {
+                    openInExternalChrome(uri);
+                    return true;
+                }
                 if (host != null && (
                         host.equals("minideskcorp.github.io") ||
                         host.endsWith(".firebaseio.com") ||
@@ -65,13 +73,79 @@ public class MainActivity extends Activity {
                         host.endsWith(".gstatic.com"))) {
                     return false;
                 }
-                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                openInExternalChrome(uri);
                 return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pageFinished = true;
+                if (pendingAuthJson != null) {
+                    String payload = pendingAuthJson;
+                    pendingAuthJson = null;
+                    deliverAuthToWebView(payload);
+                }
             }
         });
 
         setContentView(webView);
+        handleAuthIntent(getIntent());
         webView.loadUrl(APP_URL);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthIntent(intent);
+    }
+
+    private void openInExternalChrome(Uri uri) {
+        Intent chromeIntent = new Intent(Intent.ACTION_VIEW, uri);
+        chromeIntent.setPackage("com.android.chrome");
+        chromeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(chromeIntent);
+        } catch (ActivityNotFoundException e) {
+            Intent fallbackIntent = new Intent(Intent.ACTION_VIEW, uri);
+            fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(fallbackIntent);
+        }
+    }
+
+    private void handleAuthIntent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        if (!"minidesk".equals(data.getScheme()) || !"auth".equals(data.getHost())) return;
+
+        try {
+            JSONObject obj = new JSONObject();
+            String idToken = data.getQueryParameter("id_token");
+            String accessToken = data.getQueryParameter("access_token");
+            String error = data.getQueryParameter("error");
+            if (idToken != null) obj.put("idToken", idToken);
+            if (accessToken != null) obj.put("accessToken", accessToken);
+            if (error != null) obj.put("error", error);
+            intent.setData(null);
+
+            String payload = obj.toString();
+            if (pageFinished && webView != null) {
+                deliverAuthToWebView(payload);
+            } else {
+                pendingAuthJson = payload;
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void deliverAuthToWebView(String jsonPayload) {
+        if (webView == null) return;
+        webView.post(() -> {
+            String js = "if (window.handleNativeAuthCallback) { window.handleNativeAuthCallback(" + jsonPayload + "); } else { window._pendingNativeAuth = " + jsonPayload + "; }";
+            webView.evaluateJavascript(js, null);
+        });
     }
 
     @Override
