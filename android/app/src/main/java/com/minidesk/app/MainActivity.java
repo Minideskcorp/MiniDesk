@@ -19,7 +19,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
 
-    private static final String APP_URL = "https://minideskcorp.github.io/Minidesk/";
+    private static final String APP_URL = "https://minidesk-corporation.web.app/";
     private WebView webView;
     private boolean pageFinished = false;
     private String pendingAuthJson = null;
@@ -74,7 +74,8 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 if (host != null && (
-                        host.equals("minideskcorp.github.io") ||
+                        host.equals("minidesk-corporation.web.app") ||
+                        host.equals("minidesk-corporation.firebaseapp.com") ||
                         host.endsWith(".firebaseio.com") ||
                         host.endsWith(".firebaseapp.com") ||
                         host.endsWith(".google.com") ||

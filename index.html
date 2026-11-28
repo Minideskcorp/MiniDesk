@@ -2809,14 +2809,14 @@
   // FIREBASE REALTIME DATABASE CONFIGURATION
   // ========================================================
   const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyBLQmiEw_UG0k52M3jzGsAsUzfmReydwUk",
-    authDomain: "friends-lounge-2b9d8.firebaseapp.com",
-    databaseURL: "https://friends-lounge-2b9d8-default-rtdb.asia-southeast1.firebasedatabase.app",
-    projectId: "friends-lounge-2b9d8",
-    storageBucket: "friends-lounge-2b9d8.firebasestorage.app",
-    messagingSenderId: "795360264693",
-    appId: "1:795360264693:web:d9ffb9d607740c8ef1e0bc",
-    measurementId: "G-PNB9LVSMWL"
+    apiKey: "AIzaSyAUk1sp5Zgy77QqyMFq45jfVRw9Q6C8dpw",
+    authDomain: "minidesk-corporation.firebaseapp.com",
+    databaseURL: "https://minidesk-corporation-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "minidesk-corporation",
+    storageBucket: "minidesk-corporation.firebasestorage.app",
+    messagingSenderId: "586207402424",
+    appId: "1:586207402424:web:4fc2c038b563e24582174d",
+    measurementId: "G-FLFGKC0FDK"
   };
 
   const MY_CLIENT_ID = 'client_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
@@ -5759,7 +5759,7 @@
         ts: String(Date.now())
       });
       if (mode === 'saved' && savedEmail) authParams.set('hint', savedEmail);
-      window.location.href = 'https://minideskcorp.github.io/Minidesk/?' + authParams.toString();
+      window.location.href = 'https://minidesk-corporation.web.app/?' + authParams.toString();
       return;
     }
     const provider = new firebase.auth.GoogleAuthProvider();
