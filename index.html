@@ -354,6 +354,22 @@
       color: var(--body-secondary);
       text-wrap: balance;
     }
+    .hero-tip {
+      margin: 6px 0 0;
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--muted);
+    }
+    .hero-tip-link {
+      background: transparent;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: var(--primary-link);
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .hero-tip-link:hover { text-decoration: underline; }
 
     /* =========================================
        WORKSPACE BAND (Warm Stone #F6F5F4)
@@ -2020,8 +2036,9 @@
 <header class="hero">
   <div class="container hero-inner">
     <p class="hero-eyebrow" id="heroEyebrow">Welcome</p>
-    <h1>Minidesk</h1>
+    <h1 id="heroTitle">Minidesk</h1>
     <p class="hero-subtitle" id="heroSubtitle">Wishing you a bright, focused, and joyful day.</p>
+    <p class="hero-tip" id="heroTip" style="display: none;">Tip: Set your nickname in <button type="button" class="hero-tip-link" onclick="openAuthModal()">Profile</button></p>
   </div>
 </header>
 
@@ -5310,6 +5327,29 @@
       }
       if (signedOutBox) signedOutBox.style.display = 'flex';
       if (signedInBox) signedInBox.style.display = 'none';
+    }
+    updateHeroGreeting();
+  }
+
+  function updateHeroGreeting() {
+    const titleEl = document.getElementById('heroTitle');
+    const tipEl = document.getElementById('heroTip');
+    if (!titleEl) return;
+
+    if (currentUser) {
+      const custom = getSavedCustomProfile(currentUser.uid);
+      if (custom.displayName && custom.displayName.trim()) {
+        titleEl.textContent = custom.displayName.trim();
+        if (tipEl) tipEl.style.display = 'none';
+      } else {
+        const googleFirst = (currentUser.displayName || '').trim().split(/\s+/)[0];
+        const emailNick = (currentUser.email || '').split('@')[0];
+        titleEl.textContent = googleFirst || emailNick || 'Minidesk';
+        if (tipEl) tipEl.style.display = 'block';
+      }
+    } else {
+      titleEl.textContent = 'Minidesk';
+      if (tipEl) tipEl.style.display = 'none';
     }
   }
 
