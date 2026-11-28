@@ -5637,7 +5637,13 @@
 
     const makeProvider = () => {
       const p = new firebase.auth.GoogleAuthProvider();
-      p.setCustomParameters({ prompt: 'select_account' });
+      const mode = params.get('mode');
+      const hint = params.get('hint');
+      if (mode === 'saved' && hint) {
+        p.setCustomParameters({ login_hint: hint });
+      } else {
+        p.setCustomParameters({ prompt: 'select_account' });
+      }
       return p;
     };
 
@@ -5687,6 +5693,15 @@
       await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
       const res = await firebaseAuth.signInWithCredential(cred);
       if (res && res.user) {
+        if (payload.idToken) {
+          try {
+            localStorage.setItem('minidesk_recent_apk_auth', JSON.stringify({
+              email: res.user.email || '',
+              idToken: payload.idToken,
+              ts: Date.now()
+            }));
+          } catch (_) {}
+        }
         playUiSound('complete');
         showToastNotification(`Signed in as ${res.user.email}`, 'success');
         closeAuthModal();
@@ -5702,12 +5717,36 @@
       showToastNotification('Auth is not available', 'warning');
       return;
     }
+    const savedEmail = (() => { try { return localStorage.getItem('minidesk_user_email') || ''; } catch (_) { return ''; } })();
     if (isMinideskApk()) {
-      window.location.href = 'https://minideskcorp.github.io/Minidesk/?apk_auth=1&ts=' + Date.now();
+      if (mode === 'saved' && savedEmail) {
+        try {
+          const recent = JSON.parse(localStorage.getItem('minidesk_recent_apk_auth') || 'null');
+          if (recent && recent.email === savedEmail && recent.idToken && (Date.now() - (recent.ts || 0) < 50 * 60 * 1000)) {
+            const cred = firebase.auth.GoogleAuthProvider.credential(recent.idToken);
+            await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+            const res = await firebaseAuth.signInWithCredential(cred);
+            if (res && res.user) {
+              playUiSound('complete');
+              showToastNotification(`Signed in as ${res.user.email}`, 'success');
+              closeAuthModal();
+              return;
+            }
+          }
+        } catch (_) {
+          try { localStorage.removeItem('minidesk_recent_apk_auth'); } catch (_) {}
+        }
+      }
+      const authParams = new URLSearchParams({
+        apk_auth: '1',
+        mode: mode,
+        ts: String(Date.now())
+      });
+      if (mode === 'saved' && savedEmail) authParams.set('hint', savedEmail);
+      window.location.href = 'https://minideskcorp.github.io/Minidesk/?' + authParams.toString();
       return;
     }
     const provider = new firebase.auth.GoogleAuthProvider();
-    const savedEmail = (() => { try { return localStorage.getItem('minidesk_user_email') || ''; } catch (_) { return ''; } })();
     if (mode === 'saved' && savedEmail) {
       provider.setCustomParameters({ login_hint: savedEmail });
     } else {
