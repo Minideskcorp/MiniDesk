@@ -1997,7 +1997,7 @@
   <div class="container">
     <a href="#" class="brand-wrap" aria-label="Minidesk Home">
       <svg class="brand-logo" viewBox="0 0 504 320" aria-hidden="true"><use href="#brand-mn"/></svg>
-      <span class="brand">Minidesk</span>
+      <span class="brand" id="navBrandText" style="display: none;">Minidesk</span>
     </a>
     <div class="nav-center">
       <a href="#section-tasks" class="nav-link">Tasks</a>
@@ -2035,7 +2035,7 @@
 <!-- Hero -->
 <header class="hero">
   <div class="container hero-inner">
-    <p class="hero-eyebrow" id="heroEyebrow">Welcome</p>
+    <p class="hero-eyebrow" id="heroEyebrow">Welcome to</p>
     <h1 id="heroTitle">Minidesk</h1>
     <p class="hero-subtitle" id="heroSubtitle">Wishing you a bright, focused, and joyful day.</p>
     <p class="hero-tip" id="heroTip" style="display: none;">Tip: Set your nickname in <button type="button" class="hero-tip-link" onclick="openAuthModal()">Profile</button></p>
@@ -5307,10 +5307,12 @@
     const nameInput = document.getElementById('profileNameInput');
     const timeWidget = document.getElementById('timeisWidget');
     const notifBtn = document.getElementById('notifBtn');
+    const navBrandText = document.getElementById('navBrandText');
     const savedEmail = (() => { try { return localStorage.getItem('minidesk_user_email') || ''; } catch (_) { return ''; } })();
 
     if (timeWidget) timeWidget.style.display = currentUser ? '' : 'none';
     if (notifBtn) notifBtn.style.display = currentUser ? '' : 'none';
+    if (navBrandText) navBrandText.style.display = currentUser ? '' : 'none';
 
     if (currentUser) {
       const custom = getSavedCustomProfile(currentUser.uid);
@@ -5378,7 +5380,7 @@
         }
       }
     } else {
-      if (eyebrowEl) eyebrowEl.textContent = 'Welcome';
+      if (eyebrowEl) eyebrowEl.textContent = 'Welcome to';
       titleEl.textContent = 'Minidesk';
       if (subtitleEl) subtitleEl.textContent = 'Explore the workspace, or sign in with Google to save your work.';
       if (tipEl) {
