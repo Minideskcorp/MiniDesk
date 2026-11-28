@@ -40,6 +40,14 @@ public class MainActivity extends Activity {
         webView = new WebView(this);
         webView.setBackgroundColor(Color.WHITE);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setHapticFeedbackEnabled(false);
+        webView.setOnLongClickListener(v -> {
+            WebView.HitTestResult hit = webView.getHitTestResult();
+            if (hit != null && hit.getType() == WebView.HitTestResult.EDIT_TEXT_TYPE) {
+                return false;
+            }
+            return true;
+        });
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);

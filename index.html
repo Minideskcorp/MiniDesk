@@ -85,6 +85,22 @@
     *, *::before, *::after {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent !important;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    input,
+    textarea,
+    [contenteditable="true"] {
+      user-select: text;
+      -webkit-user-select: text;
+      -webkit-touch-callout: default;
+    }
+
+    img, svg, a {
+      -webkit-user-drag: none;
+      user-drag: none;
     }
 
     /* Invisible scrollbars while preserving smooth scrolling */
@@ -6279,6 +6295,18 @@
   updateRealtimeClock();
   setInterval(updateRealtimeClock, 1000);
   updateCounts();
+
+  // Lock text selection and long-press context menu outside editable fields
+  document.addEventListener("contextmenu", (e) => {
+    if (!e.target || !e.target.closest("input, textarea, [contenteditable='true']")) {
+      e.preventDefault();
+    }
+  });
+  document.addEventListener("selectstart", (e) => {
+    if (!e.target || !e.target.closest("input, textarea, [contenteditable='true']")) {
+      e.preventDefault();
+    }
+  });
 
   initSvgAppIcons();
   initFirebaseRealtime();
