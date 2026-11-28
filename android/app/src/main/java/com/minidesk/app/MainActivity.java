@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
@@ -91,6 +91,7 @@ public class MainActivity extends Activity {
 
         setContentView(webView);
         handleAuthIntent(getIntent());
+        webView.clearCache(true);
         webView.loadUrl(APP_URL);
     }
 
