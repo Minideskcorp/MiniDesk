@@ -1547,7 +1547,7 @@
       font-weight: 400;
     }
     .footer-powered {
-      margin-top: 6px;
+      margin-top: 8px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -1565,24 +1565,20 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      flex-wrap: wrap;
-      gap: 16px;
+      gap: 18px;
     }
     .footer-tech-item {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--body-secondary);
-      opacity: 0.72;
-      transition: opacity 0.15s ease;
+      justify-content: center;
+      opacity: 0.9;
+      transition: opacity 0.15s ease, transform 0.15s ease;
       user-select: none;
     }
-    .footer-tech-item:hover { opacity: 1; }
+    .footer-tech-item:hover { opacity: 1; transform: translateY(-1px); }
     .footer-tech-item svg {
-      width: 14px;
-      height: 14px;
+      width: 18px;
+      height: 18px;
       flex: none;
     }
     .apk-download-btn {
@@ -2273,36 +2269,38 @@
   <div class="container footer-content">
     <svg class="footer-logo" viewBox="0 0 504 320" aria-hidden="true"><use href="#brand-mn"/></svg>
     <p class="footer-editorial">“Plan your day, find your way”</p>
-    <p class="copyright">Copyright &copy; 2026 Minidesk. All rights reserved.</p>
-    <div class="footer-powered" aria-label="Powered by GitHub, Firebase, and Google">
-      <p class="footer-powered-label">Powered by</p>
-      <div class="footer-powered-logos">
-        <span class="footer-tech-item">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
-          </svg>
-          <span>GitHub</span>
-        </span>
-        <span class="footer-tech-item">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M3.89 15.672L6.255.461A.542.542 0 0 1 7.27.288l2.543 4.771zm16.794 3.692l-2.25-14a.54.54 0 0 0-.919-.295L3.316 19.365l7.856 4.427a1.621 1.621 0 0 0 1.588 0zM14.3 7.147l-1.82-3.482a.542.542 0 0 0-.96 0L3.53 17.984z"/>
-          </svg>
-          <span>Firebase</span>
-        </span>
-        <span class="footer-tech-item">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/>
-          </svg>
-          <span>Google</span>
-        </span>
-      </div>
-    </div>
     <a href="https://github.com/Minideskcorp/Minidesk/releases/latest/download/Minidesk.apk" download="Minidesk.apk" class="apk-download-btn" id="apkDownloadBtn" onclick="handleApkDownloadClick()">
       <span class="apk-btn-badge" aria-hidden="true">
         <svg viewBox="0 0 504 320"><use href="#brand-mn"/></svg>
       </span>
       <span>Download App</span>
     </a>
+    <div class="footer-powered" aria-label="Powered by GitHub, Firebase, and Google">
+      <p class="footer-powered-label">Powered by</p>
+      <div class="footer-powered-logos">
+        <span class="footer-tech-item" title="GitHub">
+          <svg viewBox="0 0 24 24" fill="#181717" aria-hidden="true">
+            <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+          </svg>
+        </span>
+        <span class="footer-tech-item" title="Firebase">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#FFA000" d="M3.89 15.672L6.255.461A.542.542 0 0 1 7.27.288l2.543 4.771L3.89 15.672z"/>
+            <path fill="#F57F17" d="M14.3 7.147l-1.82-3.482a.542.542 0 0 0-.96 0L3.53 17.984l10.77-10.837z"/>
+            <path fill="#FFCA28" d="M20.684 19.364l-2.25-14a.54.54 0 0 0-.919-.295L3.316 19.365l7.856 4.427a1.621 1.621 0 0 0 1.588 0l7.924-4.428z"/>
+          </svg>
+        </span>
+        <span class="footer-tech-item" title="Google">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+          </svg>
+        </span>
+      </div>
+    </div>
+    <p class="copyright" style="margin-top: 4px;">Copyright &copy; 2026 Minidesk. All rights reserved.</p>
   </div>
 </footer>
 
