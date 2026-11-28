@@ -1552,6 +1552,10 @@
       flex-direction: column;
       align-items: center;
       gap: 8px;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
     }
     .footer-powered-label {
       margin: 0;
@@ -1566,20 +1570,24 @@
       align-items: center;
       justify-content: center;
       gap: 18px;
+      pointer-events: none;
     }
     .footer-tech-item {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       opacity: 0.9;
-      transition: opacity 0.15s ease, transform 0.15s ease;
+      pointer-events: none;
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
     }
-    .footer-tech-item:hover { opacity: 1; transform: translateY(-1px); }
     .footer-tech-item svg {
       width: 18px;
       height: 18px;
       flex: none;
+      pointer-events: none;
     }
     .apk-download-btn {
       margin-top: 10px;
@@ -2219,7 +2227,7 @@
           <div class="field grow">
             <label for="noteText">Note Content</label>
             <div class="control control-textarea">
-              <textarea id="noteText" placeholder="Write a quick reminder or class note..." required></textarea>
+              <textarea id="noteText" placeholder="Write a quick reminder or class note" required></textarea>
               <button type="button" class="clear-btn clear-btn-textarea" id="noteTextClear" aria-label="Clear text" tabindex="-1">
                 <svg class="icon"><use href="#i-x"/></svg>
               </button>
@@ -2518,7 +2526,7 @@
       <label for="newSubName">New Course Title</label>
       <div class="add-row">
         <div class="control">
-          <input type="text" id="newSubName" placeholder="Course name..." autocomplete="off">
+          <input type="text" id="newSubName" placeholder="Course name" autocomplete="off">
           <button type="button" class="clear-btn" id="newSubNameClear" aria-label="Clear text" tabindex="-1">
             <svg class="icon"><use href="#i-x"/></svg>
           </button>
@@ -2615,7 +2623,7 @@
       <div class="field" style="text-align: center;">
         <label for="profileNameInput" style="text-align: center;">Display Name</label>
         <div class="control">
-          <input type="text" id="profileNameInput" placeholder="Your name..." autocomplete="off" style="text-align: center; padding: 0 14px; -webkit-mask-image: none; mask-image: none;">
+          <input type="text" id="profileNameInput" placeholder="Your name" autocomplete="off" style="text-align: center; padding: 0 14px; -webkit-mask-image: none; mask-image: none;">
         </div>
       </div>
       <button type="button" class="btn btn-block btn-compact" onclick="saveUserProfile()">Save Profile</button>
@@ -3329,7 +3337,7 @@
           </div>
         </div>`;
     }
-    if (!html) html = `<div class="dropdown-empty">Type course title to add...</div>`;
+    if (!html) html = `<div class="dropdown-empty">Type course title to add</div>`;
     menu.innerHTML = html;
     const selTaskOpt = menu.querySelector('.dropdown-item.selected');
     if (selTaskOpt && menu.closest('.open')) {
@@ -4685,7 +4693,7 @@
         if (outcome === 'accepted') {
           playUiSound("complete");
           document.getElementById("apkModal")?.classList.remove("active");
-          showToastNotification("Installing Minidesk...", "install");
+          showToastNotification("Installing Minidesk", "install");
           return;
         }
       } catch (_) {}
@@ -5551,6 +5559,14 @@
     return /MinideskApp\//i.test(navigator.userAgent || '');
   }
 
+  function buildApkReturnUrl(idToken, accessToken, errorMsg) {
+    const params = new URLSearchParams();
+    if (idToken) params.set('id_token', idToken);
+    if (accessToken) params.set('access_token', accessToken);
+    if (errorMsg) params.set('error', errorMsg);
+    return 'minidesk://auth?' + params.toString();
+  }
+
   function buildApkReturnIntent(idToken, accessToken, errorMsg) {
     const params = new URLSearchParams();
     if (idToken) params.set('id_token', idToken);
@@ -5590,29 +5606,25 @@
   async function handleApkExternalAuthFlow() {
     if (isMinideskApk() || !firebaseAuth) return;
     const params = new URLSearchParams(window.location.search);
-    const isApkAuth = params.get('apk_auth') === '1' || (() => {
-      try { return sessionStorage.getItem('minidesk_apk_auth') === '1'; } catch (_) { return false; }
-    })();
-    if (!isApkAuth) return;
-
-    try { sessionStorage.setItem('minidesk_apk_auth', '1'); } catch (_) {}
-    showApkAuthOverlay('Connecting to Google Sign-In...', null, null, null);
+    if (params.get('apk_auth') !== '1') return;
 
     const completeAndReturnToApk = (cred, errMsg) => {
-      try {
-        sessionStorage.removeItem('minidesk_apk_auth');
-        sessionStorage.removeItem('minidesk_apk_auth_started');
-      } catch (_) {}
       const idToken = cred && cred.idToken ? cred.idToken : '';
       const accessToken = cred && cred.accessToken ? cred.accessToken : '';
+      const customSchemeUrl = buildApkReturnUrl(idToken, accessToken, errMsg || '');
       const intentUrl = buildApkReturnIntent(idToken, accessToken, errMsg || '');
       showApkAuthOverlay(
-        errMsg ? 'Sign-in could not complete. Returning to Minidesk...' : 'Sign-in complete! Opening Minidesk...',
+        errMsg ? 'Sign-in could not complete. Returning to Minidesk' : 'Sign-in complete. Opening Minidesk',
         'Return to Minidesk',
         () => { window.location.href = intentUrl; },
         intentUrl
       );
-      window.location.replace(intentUrl);
+      window.location.href = customSchemeUrl;
+      setTimeout(() => {
+        if (!document.hidden) {
+          window.location.replace(intentUrl);
+        }
+      }, 450);
     };
 
     const makeProvider = () => {
@@ -5621,55 +5633,40 @@
       return p;
     };
 
-    try {
-      const res = await firebaseAuth.getRedirectResult();
-      if (res && res.user) {
-        const cred = firebase.auth.GoogleAuthProvider.credentialFromResult(res) || res.credential;
+    const startGooglePopup = async () => {
+      showApkAuthOverlay('Choose your Google account', null, null, null);
+      try {
+        const popupRes = await firebaseAuth.signInWithPopup(makeProvider());
+        const cred = firebase.auth.GoogleAuthProvider.credentialFromResult(popupRes) || (popupRes && popupRes.credential);
         if (cred && (cred.idToken || cred.accessToken)) {
           completeAndReturnToApk(cred, '');
+        } else {
+          completeAndReturnToApk(null, 'No Google credential returned');
+        }
+      } catch (popErr) {
+        if (popErr && (popErr.code === 'auth/popup-blocked' || popErr.code === 'auth/cancelled-popup-request')) {
+          showApkAuthOverlay(
+            'Continue with Google to sign in to Minidesk',
+            'Continue with Google',
+            () => startGooglePopup(),
+            null
+          );
           return;
         }
-      }
-    } catch (err) {
-      if (err && err.code && err.code !== 'auth/no-auth-event') {
-        completeAndReturnToApk(null, err.message || 'Sign in failed');
-        return;
-      }
-    }
-
-    const alreadyStarted = (() => {
-      try { return sessionStorage.getItem('minidesk_apk_auth_started') === '1'; } catch (_) { return false; }
-    })();
-
-    if (!alreadyStarted) {
-      try { sessionStorage.setItem('minidesk_apk_auth_started', '1'); } catch (_) {}
-      try {
-        await firebaseAuth.signInWithRedirect(makeProvider());
-        return;
-      } catch (_) {}
-    }
-
-    // Fallback button if redirect was blocked or returned without credential
-    showApkAuthOverlay(
-      'Choose your Google account to continue to Minidesk.',
-      'Choose Google Account',
-      async () => {
-        try {
-          const popupRes = await firebaseAuth.signInWithPopup(makeProvider());
-          const cred = firebase.auth.GoogleAuthProvider.credentialFromResult(popupRes) || (popupRes && popupRes.credential);
-          if (cred && (cred.idToken || cred.accessToken)) {
-            completeAndReturnToApk(cred, '');
-          } else {
-            completeAndReturnToApk(null, 'No Google credential returned');
-          }
-        } catch (popErr) {
-          if (popErr && popErr.code !== 'auth/popup-closed-by-user') {
-            completeAndReturnToApk(null, popErr.message || 'Sign in failed');
-          }
+        if (popErr && popErr.code === 'auth/popup-closed-by-user') {
+          showApkAuthOverlay(
+            'Continue with Google to sign in to Minidesk',
+            'Continue with Google',
+            () => startGooglePopup(),
+            null
+          );
+          return;
         }
-      },
-      null
-    );
+        completeAndReturnToApk(null, (popErr && popErr.message) || 'Sign in failed');
+      }
+    };
+
+    startGooglePopup();
   }
 
   window.handleNativeAuthCallback = async function(payload) {

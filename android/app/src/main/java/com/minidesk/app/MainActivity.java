@@ -105,12 +105,13 @@ public class MainActivity extends Activity {
     private void openInExternalChrome(Uri uri) {
         Intent chromeIntent = new Intent(Intent.ACTION_VIEW, uri);
         chromeIntent.setPackage("com.android.chrome");
-        chromeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Bundle customTabExtras = new Bundle();
+        customTabExtras.putBinder("android.support.customtabs.extra.SESSION", null);
+        chromeIntent.putExtras(customTabExtras);
         try {
             startActivity(chromeIntent);
         } catch (ActivityNotFoundException e) {
             Intent fallbackIntent = new Intent(Intent.ACTION_VIEW, uri);
-            fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(fallbackIntent);
         }
     }
