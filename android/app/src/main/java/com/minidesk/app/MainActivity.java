@@ -45,7 +45,11 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " MinideskApp/1.0");
+        String defaultUa = settings.getUserAgentString();
+        if (defaultUa != null) {
+            defaultUa = defaultUa.replace("; wv)", ")");
+        }
+        settings.setUserAgentString((defaultUa != null ? defaultUa : "") + " MinideskApp/1.0");
 
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
@@ -53,7 +57,12 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String host = uri.getHost();
-                if (host != null && (host.equals("minideskcorp.github.io") || host.endsWith(".firebaseio.com") || host.endsWith(".firebaseapp.com"))) {
+                if (host != null && (
+                        host.equals("minideskcorp.github.io") ||
+                        host.endsWith(".firebaseio.com") ||
+                        host.endsWith(".firebaseapp.com") ||
+                        host.endsWith(".google.com") ||
+                        host.endsWith(".gstatic.com"))) {
                     return false;
                 }
                 startActivity(new Intent(Intent.ACTION_VIEW, uri));

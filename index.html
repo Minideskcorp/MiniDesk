@@ -17,6 +17,7 @@
   <!-- Firebase SDK (Pure client-side standalone HTML) -->
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
   <style>
     :root {
       /* === Notion Design System Tokens === */
@@ -542,6 +543,12 @@
       padding-right: 62px;
       -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 88px), transparent calc(100% - 60px));
       mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 88px), transparent calc(100% - 60px));
+      cursor: pointer;
+    }
+    .control.custom-dropdown .dropdown-input[readonly] {
+      caret-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
     }
     .control textarea {
       width: 100%;
@@ -1616,6 +1623,130 @@
       line-height: 1.5;
       margin: 0;
     }
+    /* Notification Bell & Account Pill */
+    .notif-btn {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      background-color: var(--surface);
+      color: var(--ink-body);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex: none;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .notif-btn:hover { background-color: var(--ghost-hover); }
+    .notif-dot {
+      position: absolute;
+      top: 6px;
+      right: 7px;
+      width: 7px;
+      height: 7px;
+      border-radius: var(--radius-full);
+      background-color: var(--accent-red);
+      border: 1.5px solid var(--surface);
+      display: none;
+    }
+    .notif-dot.visible { display: block; }
+
+    .auth-user-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 34px;
+      padding: 3px 10px 3px 4px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--border-hairline);
+      background-color: var(--surface);
+      color: var(--ink-strong);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      max-width: 140px;
+      flex: none;
+      transition: background-color 0.15s ease;
+    }
+    .auth-user-btn:hover { background-color: var(--ghost-hover); }
+    .auth-avatar {
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-full);
+      background-color: var(--primary-tint);
+      color: var(--primary-pressed);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      overflow: hidden;
+      flex: none;
+    }
+    .auth-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .auth-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .google-signin-btn {
+      width: 100%;
+      min-height: 44px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      background-color: var(--surface);
+      color: var(--ink-strong);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+      box-shadow: var(--shadow-soft);
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .google-signin-btn:hover {
+      background-color: var(--surface-warm);
+      border-color: rgba(0, 0, 0, 0.18);
+    }
+
+    .notif-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+    .notif-item {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background-color: var(--surface-warm);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      text-align: left;
+    }
+    .notif-item.urgent {
+      background-color: var(--accent-red-tint);
+      border-color: rgba(227, 45, 20, 0.22);
+    }
+    .notif-item-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-strong);
+    }
+    .notif-item-meta {
+      font-size: 12px;
+      color: var(--body-secondary);
+    }
+
     .apk-modal-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -1774,6 +1905,7 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r="0.7" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
 </svg>
 
 <!-- Header -->
@@ -1793,6 +1925,14 @@
         <div class="timeis-divider" aria-hidden="true"></div>
         <div class="timeis-date" id="timeisDate">-- --- ----</div>
       </div>
+      <button type="button" class="notif-btn" id="notifBtn" onclick="openNotifModal()" aria-label="Deadline Notifications" title="Notifications">
+        <svg class="icon"><use href="#i-bell"/></svg>
+        <span class="notif-dot" id="notifDot"></span>
+      </button>
+      <button type="button" class="auth-user-btn" id="userAccountBtn" onclick="openAuthModal()" title="Account">
+        <span class="auth-avatar" id="userAvatarEl">G</span>
+        <span class="auth-label" id="userLabelEl">Sign in</span>
+      </button>
       <button type="button" class="header-cta" onclick="toggleModal(true)">
         <svg class="icon" style="width:14px;height:14px;"><use href="#i-sliders"/></svg>
         Courses
@@ -2238,6 +2378,51 @@
   </div>
 </div>
 
+<!-- NOTIFICATIONS MODAL -->
+<div class="modal-wrap" id="notifModal" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle">
+  <div class="modal" style="max-width: 400px;">
+    <div class="card-head" style="margin-bottom: 4px;">
+      <h3 class="card-title" id="notifModalTitle">Notifications</h3>
+      <button type="button" class="icon-btn" onclick="closeNotifModal()" aria-label="Close dialog">
+        <svg class="icon"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="notif-list" id="notifList"></div>
+    <div style="display: flex; gap: 8px;">
+      <button type="button" class="btn btn-secondary" id="enablePushBtn" onclick="requestPushPermission()" style="flex: 1;">Enable Alerts</button>
+      <button type="button" class="btn btn-secondary-2" onclick="closeNotifModal()" style="flex: 1;">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- GOOGLE AUTH MODAL -->
+<div class="modal-wrap" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+  <div class="modal modal-apk">
+    <div>
+      <div class="apk-app-icon-tile" aria-hidden="true">
+        <svg viewBox="0 0 504 320"><use href="#brand-mn"/></svg>
+      </div>
+      <h3 class="apk-modal-title" id="authModalTitle">Minidesk Account</h3>
+      <p class="apk-modal-subtitle" id="authModalSubtitle">Sign in with Google to sync your personal workspace.</p>
+    </div>
+    <div id="authSignedOutBox" style="display: flex; flex-direction: column; gap: 10px;">
+      <button type="button" class="google-signin-btn" onclick="signInWithGoogle()">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+        </svg>
+        <span>Continue with Google</span>
+      </button>
+    </div>
+    <div id="authSignedInBox" style="display: none; flex-direction: column; gap: 10px;">
+      <button type="button" class="btn btn-danger btn-block" onclick="signOutGoogle()">Sign Out</button>
+    </div>
+    <button type="button" class="btn btn-secondary-2 btn-block" onclick="closeAuthModal()">Close</button>
+  </div>
+</div>
+
 <script>
   // Keep initial page load completely still at top (no scroll restoration, no auto-scroll)
   if ('scrollRestoration' in history) {
@@ -2408,8 +2593,18 @@
 
   const MY_CLIENT_ID = 'client_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
   let firebaseDb = null;
+  let firebaseAuth = null;
+  let currentUser = null;
+  let activeFirebaseRefs = [];
   let isFirebaseReady = false;
   let initialFirebaseLoadDone = false;
+
+  function getFirebaseBasePath() {
+    if (currentUser && currentUser.uid) {
+      return 'minidesk/users/' + currentUser.uid;
+    }
+    return 'minidesk/guest';
+  }
 
   const deletingTaskIds = new Set();
   const deletingMemoIds = new Set();
@@ -2587,6 +2782,7 @@
   function syncToFirebase(payload) {
     if (!isFirebaseReady || !firebaseDb || !payload) return;
     try {
+      const basePath = getFirebaseBasePath();
       const { type, action } = payload;
       if (type === 'task') {
         const taskId = String(payload.id);
@@ -2605,33 +2801,33 @@
             _client_id: MY_CLIENT_ID,
             _updated_at: Date.now()
           });
-          firebaseDb.ref('minidesk/tasks/' + fbKey).set(data);
+          firebaseDb.ref(basePath + '/tasks/' + fbKey).set(data);
         } else if (action === 'toggle') {
           const t = tasksStore.get(taskId);
-          firebaseDb.ref('minidesk/tasks/' + fbKey).update(sanitizeForFirebase({
+          firebaseDb.ref(basePath + '/tasks/' + fbKey).update(sanitizeForFirebase({
             status: t ? t.status : (payload.status || 'pending'),
             _client_id: MY_CLIENT_ID,
             _updated_at: Date.now()
           }));
         } else if (action === 'delete') {
           const keysToRemove = new Set([taskId, payload._fbKey].filter(Boolean));
-          keysToRemove.forEach(k => firebaseDb.ref('minidesk/tasks/' + k).remove());
+          keysToRemove.forEach(k => firebaseDb.ref(basePath + '/tasks/' + k).remove());
         }
       } else if (type === 'memo') {
         const memoId = String(payload.id);
         const fbKey = String(payload._fbKey || memoId);
         if (action === 'add' || action === 'edit') {
           const data = sanitizeForFirebase({ ...payload, _client_id: MY_CLIENT_ID, _updated_at: Date.now() });
-          firebaseDb.ref('minidesk/memos/' + fbKey).set(data);
+          firebaseDb.ref(basePath + '/memos/' + fbKey).set(data);
         } else if (action === 'delete') {
           const keysToRemove = new Set([memoId, payload._fbKey].filter(Boolean));
-          keysToRemove.forEach(k => firebaseDb.ref('minidesk/memos/' + k).remove());
+          keysToRemove.forEach(k => firebaseDb.ref(basePath + '/memos/' + k).remove());
         }
       } else if (type === 'subject') {
         const subId = String(payload.id);
         const fbKey = String(payload._fbKey || subId);
         if (action === 'add') {
-          firebaseDb.ref('minidesk/subjects/' + fbKey).set(sanitizeForFirebase({
+          firebaseDb.ref(basePath + '/subjects/' + fbKey).set(sanitizeForFirebase({
             id: subId,
             name: payload.name,
             _client_id: MY_CLIENT_ID,
@@ -2639,7 +2835,7 @@
           }));
         } else if (action === 'delete') {
           const keysToRemove = new Set([subId, payload._fbKey].filter(Boolean));
-          keysToRemove.forEach(k => firebaseDb.ref('minidesk/subjects/' + k).remove());
+          keysToRemove.forEach(k => firebaseDb.ref(basePath + '/subjects/' + k).remove());
         }
       }
     } catch (err) {
@@ -3349,16 +3545,20 @@
       }
       if (taskSubjectOpenedOnFocus) {
         taskSubjectOpenedOnFocus = false;
-        return;
       }
+    });
+
+    taskInput.addEventListener("dblclick", (e) => {
+      e.stopPropagation();
       if (taskInput.readOnly) {
         taskInput.readOnly = false;
         taskInput.removeAttribute("readonly");
-        taskInput.focus();
-        const len = taskInput.value.length;
-        try { taskInput.setSelectionRange(len, len); } catch (_) {}
-        renderTaskSubjectDropdown(taskInput.value, Boolean(taskInput.value.trim()));
       }
+      taskInput.focus();
+      const len = taskInput.value.length;
+      try { taskInput.setSelectionRange(len, len); } catch (_) {}
+      renderTaskSubjectDropdown(taskInput.value, Boolean(taskInput.value.trim()));
+      taskWrapper.classList.add("open");
     });
 
     taskInput.addEventListener("keydown", (e) => {
@@ -3741,6 +3941,13 @@
     }
     updateCounts();
     syncToSheet({ type: "task", action: "toggle", id, _fbKey: t._fbKey || id });
+    if (nextStatus === 'completed' && tasksStore.size > 0) {
+      const pendingLeft = Array.from(tasksStore.values()).filter(item => item.status !== 'completed').length;
+      if (pendingLeft === 0) {
+        showToastNotification("All tasks completed!", "success");
+      }
+    }
+    checkDeadlineNotifications(false);
   }
 
   function handleDeleteTask(id) {
@@ -4295,6 +4502,8 @@
     if (e.key === "Escape") {
       toggleModal(false);
       closeApkModal();
+      closeNotifModal();
+      closeAuthModal();
       closeConfirmModal();
       closeEditTaskModal();
       closeEditMemoModal();
@@ -4887,7 +5096,34 @@
       if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
       firebaseDb = firebase.database();
       isFirebaseReady = true;
-      setupFirebaseRealtimeListeners();
+
+      if (typeof firebase.auth === 'function') {
+        firebaseAuth = firebase.auth();
+        firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+        firebaseAuth.onAuthStateChanged(user => {
+          currentUser = user || null;
+          updateAuthUI();
+          if (user) {
+            try {
+              localStorage.setItem('minidesk_user_email', user.email || '');
+              localStorage.setItem('minidesk_user_uid', user.uid || '');
+            } catch (_) {}
+            firebaseDb.ref('minidesk/users/' + user.uid + '/profile').update({
+              email: user.email || '',
+              displayName: user.displayName || '',
+              photoURL: user.photoURL || '',
+              lastLoginAt: Date.now()
+            }).catch(() => {});
+            closeAuthModal();
+          } else {
+            openAuthModal();
+          }
+          detachFirebaseListeners();
+          setupFirebaseRealtimeListeners();
+        });
+      } else {
+        setupFirebaseRealtimeListeners();
+      }
       return true;
     } catch (err) {
       console.warn('[Firebase Realtime] Init failed:', err);
@@ -4895,11 +5131,287 @@
     }
   }
 
+  function detachFirebaseListeners() {
+    activeFirebaseRefs.forEach(ref => { try { ref.off(); } catch (_) {} });
+    activeFirebaseRefs = [];
+    initialFirebaseLoadDone = false;
+  }
+
+  function updateAuthUI() {
+    const avatarEl = document.getElementById('userAvatarEl');
+    const labelEl = document.getElementById('userLabelEl');
+    const subtitleEl = document.getElementById('authModalSubtitle');
+    const signedOutBox = document.getElementById('authSignedOutBox');
+    const signedInBox = document.getElementById('authSignedInBox');
+    const savedEmail = (() => { try { return localStorage.getItem('minidesk_user_email') || ''; } catch (_) { return ''; } })();
+
+    if (currentUser) {
+      const name = currentUser.displayName || currentUser.email || 'Account';
+      if (labelEl) labelEl.textContent = name.split(' ')[0];
+      if (avatarEl) {
+        if (currentUser.photoURL) {
+          avatarEl.innerHTML = `<img src="${esc(currentUser.photoURL)}" alt="">`;
+        } else {
+          avatarEl.textContent = name.charAt(0).toUpperCase();
+        }
+      }
+      if (subtitleEl) subtitleEl.textContent = currentUser.email || name;
+      if (signedOutBox) signedOutBox.style.display = 'none';
+      if (signedInBox) signedInBox.style.display = 'flex';
+    } else {
+      if (labelEl) labelEl.textContent = 'Sign in';
+      if (avatarEl) avatarEl.textContent = 'G';
+      if (subtitleEl) {
+        subtitleEl.textContent = savedEmail
+          ? `Last signed in: ${savedEmail}`
+          : 'Sign in with Google to sync your personal workspace.';
+      }
+      if (signedOutBox) signedOutBox.style.display = 'flex';
+      if (signedInBox) signedInBox.style.display = 'none';
+    }
+  }
+
+  function openAuthModal() {
+    updateAuthUI();
+    document.getElementById('authModal')?.classList.add('active');
+  }
+  function closeAuthModal() {
+    document.getElementById('authModal')?.classList.remove('active');
+  }
+
+  async function signInWithGoogle() {
+    if (!firebaseAuth) {
+      showToastNotification('Auth is not available', 'warning');
+      return;
+    }
+    const provider = new firebase.auth.GoogleAuthProvider();
+    const savedEmail = (() => { try { return localStorage.getItem('minidesk_user_email') || ''; } catch (_) { return ''; } })();
+    if (savedEmail) provider.setCustomParameters({ login_hint: savedEmail });
+
+    try {
+      await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      const res = await firebaseAuth.signInWithPopup(provider);
+      if (res && res.user) {
+        playUiSound('complete');
+        showToastNotification(`Signed in as ${res.user.email}`, 'success');
+      }
+    } catch (err) {
+      if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
+        try {
+          await firebaseAuth.signInWithRedirect(provider);
+          return;
+        } catch (redErr) {
+          showToastNotification(redErr.message || 'Sign in failed', 'warning');
+        }
+      } else if (err && err.code !== 'auth/popup-closed-by-user') {
+        showToastNotification(err.message || 'Sign in failed', 'warning');
+      }
+    }
+  }
+
+  async function signOutGoogle() {
+    if (!firebaseAuth) return;
+    try {
+      await firebaseAuth.signOut();
+      playUiSound('delete');
+      showToastNotification('Signed out', 'info');
+      closeAuthModal();
+    } catch (err) {
+      showToastNotification(err.message || 'Sign out failed', 'warning');
+    }
+  }
+
+  document.getElementById('authModal')?.addEventListener('click', e => {
+    if (e.target.id === 'authModal') closeAuthModal();
+  });
+
+  // ========================================================
+  // DEADLINE NOTIFICATION ENGINE (24h before + every 4h)
+  // ========================================================
+  let dailySummaryShown = false;
+
+  function getNotifStorageKey() {
+    const uid = currentUser?.uid || 'guest';
+    return 'minidesk_notif_history_' + uid;
+  }
+
+  function loadNotifHistory() {
+    try {
+      return JSON.parse(localStorage.getItem(getNotifStorageKey()) || '{}');
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveNotifHistory(hist) {
+    try {
+      localStorage.setItem(getNotifStorageKey(), JSON.stringify(hist));
+    } catch (_) {}
+  }
+
+  function sendBrowserNotification(title, body) {
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body, icon: './icon-192.png' });
+      }
+    } catch (_) {}
+  }
+
+  function checkDeadlineNotifications(isInitialLoad = false) {
+    const now = Date.now();
+    const FOUR_HOURS = 4 * 60 * 60 * 1000;
+    const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
+    const ONE_HOUR = 60 * 60 * 1000;
+
+    const hist = loadNotifHistory();
+    let changed = false;
+    let due24Count = 0;
+    let overdueCount = 0;
+    const alertsToFire = [];
+
+    tasksStore.forEach(t => {
+      if (!t || t.status === 'completed') return;
+      const ts = getDeadlineTimestamp(t.due_date, t.due_time, t.deadline_ts);
+      if (!Number.isFinite(ts) || ts === Infinity) return;
+
+      const diff = ts - now;
+      const title = t.task || t.name || 'Untitled Task';
+      const subj = t.subject ? ` (${t.subject})` : '';
+
+      if (diff <= 0) {
+        overdueCount++;
+        const key = 'overdue_' + t.id;
+        if (!hist[key]) {
+          hist[key] = now;
+          changed = true;
+          alertsToFire.push({ title: 'Overdue Task', msg: `Overdue: ${title}${subj}`, urgent: true });
+        }
+      } else if (diff <= TWENTY_FOUR_HOURS) {
+        due24Count++;
+        if (diff <= ONE_HOUR) {
+          const uKey = 'urgent1h_' + t.id;
+          if (!hist[uKey]) {
+            hist[uKey] = now;
+            changed = true;
+            const mins = Math.max(1, Math.round(diff / 60000));
+            alertsToFire.push({ title: 'Due Very Soon', msg: `Due in ${mins}m: ${title}${subj}`, urgent: true });
+            return;
+          }
+        }
+        const remKey = 'rem4h_' + t.id;
+        const lastSent = Number(hist[remKey] || 0);
+        if (!lastSent || (now - lastSent) >= FOUR_HOURS) {
+          hist[remKey] = now;
+          changed = true;
+          const hrs = Math.max(1, Math.round(diff / 3600000));
+          alertsToFire.push({ title: 'Deadline Reminder', msg: `Due in ${hrs}h: ${title}${subj}`, urgent: false });
+        }
+      }
+    });
+
+    if (changed) saveNotifHistory(hist);
+
+    const dot = document.getElementById('notifDot');
+    if (dot) dot.classList.toggle('visible', (due24Count + overdueCount) > 0);
+
+    if (isInitialLoad && !dailySummaryShown && (due24Count > 0 || overdueCount > 0)) {
+      dailySummaryShown = true;
+      const parts = [];
+      if (due24Count > 0) parts.push(`${due24Count} due within 24h`);
+      if (overdueCount > 0) parts.push(`${overdueCount} overdue`);
+      showToastNotification(parts.join(' · '), 'warning');
+      playUiSound('error');
+    } else if (alertsToFire.length > 0) {
+      const first = alertsToFire[0];
+      showToastNotification(first.msg, 'warning');
+      playUiSound('error');
+      sendBrowserNotification(first.title, first.msg);
+    }
+  }
+
+  function renderNotificationsList() {
+    const listEl = document.getElementById('notifList');
+    if (!listEl) return;
+    const now = Date.now();
+    const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
+    const items = [];
+
+    tasksStore.forEach(t => {
+      if (!t || t.status === 'completed') return;
+      const ts = getDeadlineTimestamp(t.due_date, t.due_time, t.deadline_ts);
+      if (!Number.isFinite(ts) || ts === Infinity) return;
+      const diff = ts - now;
+      if (diff <= TWENTY_FOUR_HOURS) {
+        items.push({ task: t, diff });
+      }
+    });
+
+    items.sort((a, b) => a.diff - b.diff);
+
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="empty-state" style="padding: 20px 8px;">No upcoming deadlines within 24h</div>';
+      return;
+    }
+
+    listEl.innerHTML = items.map(({ task, diff }) => {
+      const urgent = diff <= 3600000;
+      const statusText = diff <= 0
+        ? 'Overdue'
+        : diff < 3600000
+          ? `Due in ${Math.max(1, Math.round(diff / 60000))}m`
+          : `Due in ${Math.round(diff / 3600000)}h`;
+      const subj = task.subject ? `${esc(task.subject)} · ` : '';
+      return `
+        <div class="notif-item${urgent ? ' urgent' : ''}">
+          <div class="notif-item-title">${esc(task.task || task.name || '')}</div>
+          <div class="notif-item-meta">${subj}${statusText}</div>
+        </div>`;
+    }).join('');
+  }
+
+  function openNotifModal() {
+    renderNotificationsList();
+    const pushBtn = document.getElementById('enablePushBtn');
+    if (pushBtn) {
+      if (!('Notification' in window)) {
+        pushBtn.style.display = 'none';
+      } else if (Notification.permission === 'granted') {
+        pushBtn.textContent = 'Alerts Enabled';
+        pushBtn.disabled = true;
+      } else {
+        pushBtn.textContent = 'Enable Alerts';
+        pushBtn.disabled = false;
+      }
+    }
+    document.getElementById('notifModal')?.classList.add('active');
+  }
+  function closeNotifModal() {
+    document.getElementById('notifModal')?.classList.remove('active');
+  }
+  async function requestPushPermission() {
+    if (!('Notification' in window)) return;
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        playUiSound('complete');
+        showToastNotification('Browser alerts enabled', 'success');
+        openNotifModal();
+      } else {
+        showToastNotification('Browser alerts blocked', 'warning');
+      }
+    } catch (_) {}
+  }
+  document.getElementById('notifModal')?.addEventListener('click', e => {
+    if (e.target.id === 'notifModal') closeNotifModal();
+  });
+
   function setupFirebaseRealtimeListeners() {
     if (!firebaseDb) return;
-    const tasksRef = firebaseDb.ref('minidesk/tasks');
-    const memosRef = firebaseDb.ref('minidesk/memos');
-    const subjectsRef = firebaseDb.ref('minidesk/subjects');
+    const basePath = getFirebaseBasePath();
+    const tasksRef = firebaseDb.ref(basePath + '/tasks');
+    const memosRef = firebaseDb.ref(basePath + '/memos');
+    const subjectsRef = firebaseDb.ref(basePath + '/subjects');
+    activeFirebaseRefs = [tasksRef, memosRef, subjectsRef];
 
     Promise.all([
       tasksRef.once('value'),
@@ -4961,6 +5473,7 @@
 
       updateCounts();
       initialFirebaseLoadDone = true;
+      checkDeadlineNotifications(true);
     }).catch(err => {
       console.warn('[Firebase Realtime] Snapshot error:', err);
       initialFirebaseLoadDone = true;
@@ -5138,6 +5651,7 @@
 
   initSvgAppIcons();
   initFirebaseRealtime();
+  setInterval(() => checkDeadlineNotifications(false), 60000);
 </script>
 </body>
 </html>
