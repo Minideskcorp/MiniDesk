@@ -1451,6 +1451,10 @@
       box-shadow: var(--shadow-deep);
     }
     .modal-wrap.active .modal { transform: scale(1) translateY(0); }
+    #editTaskModal .modal {
+      overflow-y: hidden;
+      overscroll-behavior: none;
+    }
     .modal-confirm {
       max-width: min(380px, calc(100vw - 32px));
       text-align: center;
@@ -2223,7 +2227,7 @@
         <svg viewBox="0 0 504 320"><use href="#brand-mn"/></svg>
       </div>
       <h3 class="apk-modal-title" id="apkModalTitle">Minidesk</h3>
-      <p class="apk-modal-subtitle">Install on your device.</p>
+      <p class="apk-modal-subtitle" id="apkModalSubtitle">Install on your device.</p>
     </div>
     <p id="pwaManualGuide" class="apk-manual-guide"></p>
     <div class="apk-modal-actions">
@@ -4216,14 +4220,23 @@
     if (open) { renderModalSubjectList(); refreshAllClearButtons(); }
   }
   function openApkModal() {
+    const subtitle = document.getElementById("apkModalSubtitle");
     const guide = document.getElementById("pwaManualGuide");
     const confirmBtn = document.getElementById("apkConfirmDownloadBtn");
-    if (guide) {
-      guide.style.display = "none";
-      guide.innerHTML = "";
-    }
-    if (confirmBtn) {
-      confirmBtn.style.display = "inline-flex";
+    if (isAppInstalled) {
+      if (subtitle) subtitle.style.display = "none";
+      if (guide) {
+        guide.innerHTML = "Already installed on this device.";
+        guide.style.display = "block";
+      }
+      if (confirmBtn) confirmBtn.style.display = "none";
+    } else {
+      if (subtitle) subtitle.style.display = "";
+      if (guide) {
+        guide.style.display = "none";
+        guide.innerHTML = "";
+      }
+      if (confirmBtn) confirmBtn.style.display = "inline-flex";
     }
     document.getElementById("apkModal")?.classList.add("active");
   }
@@ -4245,6 +4258,7 @@
       } catch (_) {}
     }
 
+    const subtitle = document.getElementById("apkModalSubtitle");
     const guide = document.getElementById("pwaManualGuide");
     const confirmBtn = document.getElementById("apkConfirmDownloadBtn");
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -4252,6 +4266,7 @@
 
     if (guide) {
       if (isAppInstalled) {
+        if (subtitle) subtitle.style.display = "none";
         guide.innerHTML = "Already installed on this device.";
       } else if (isFileProtocol) {
         guide.innerHTML = "Open over <code>https://</code> or <code>localhost</code> for 1-click install, or use browser menu → <strong>Install app</strong>.";
