@@ -2699,9 +2699,15 @@
       </button>
     </div>
     <div class="notif-list" id="notifList"></div>
+    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 2px;">
+      <span style="font-size: 11px; color: var(--muted); font-weight: 500;">Test:</span>
+      <button type="button" class="profile-photo-btn muted" onclick="testSampleAlert('24h')">24h Due</button>
+      <button type="button" class="profile-photo-btn muted" onclick="testSampleAlert('4h')">4h Urgent</button>
+      <button type="button" class="profile-photo-btn muted" onclick="testSampleAlert('overdue')">Overdue</button>
+      <button type="button" class="profile-photo-btn muted" onclick="testSampleAlert('done')">Completed</button>
+    </div>
     <div style="display: flex; gap: 8px;">
       <button type="button" class="btn btn-secondary" id="enablePushBtn" onclick="requestPushPermission()" style="flex: 1;">Enable Alerts</button>
-      <button type="button" class="btn btn-secondary-2" onclick="testSampleAlert()">Test</button>
       <button type="button" class="btn btn-secondary-2" onclick="closeNotifModal()" style="flex: 1;">Close</button>
     </div>
   </div>
@@ -6178,15 +6184,38 @@
     }
     document.getElementById('notifModal')?.classList.add('active');
   }
-  function testSampleAlert() {
-    playUiSound('complete');
-    showToastNotification('Sample reminder: Assignment due in 2 hours', 'info');
+  function testSampleAlert(scenario = '24h') {
+    const scenarios = {
+      '24h': {
+        title: 'Upcoming Deadline (24h)',
+        body: 'Math 101 · Problem Set 3 is due in 24 hours',
+        toastType: 'info'
+      },
+      '4h': {
+        title: 'Urgent Deadline (4h)',
+        body: 'Physics · Lab Report is due in 4 hours',
+        toastType: 'warning'
+      },
+      'overdue': {
+        title: 'Overdue Task',
+        body: 'English · Essay Draft was due 1 hour ago',
+        toastType: 'warning'
+      },
+      'done': {
+        title: 'All Tasks Completed',
+        body: 'Great job! You have no pending tasks today',
+        toastType: 'success'
+      }
+    };
+    const pick = scenarios[scenario] || scenarios['24h'];
+    playUiSound(pick.toastType === 'warning' ? 'error' : 'complete');
+    showToastNotification(pick.body, pick.toastType);
     try {
       if (window.MinideskNative && typeof window.MinideskNative.showNotification === 'function') {
-        window.MinideskNative.showNotification('Minidesk Reminder', 'Sample reminder: Assignment due in 2 hours');
+        window.MinideskNative.showNotification(pick.title, pick.body);
       } else if ('Notification' in window && Notification.permission === 'granted' && hasActiveAlerts()) {
-        new Notification('Minidesk Reminder', {
-          body: 'Sample reminder: Assignment due in 2 hours',
+        new Notification(pick.title, {
+          body: pick.body,
           icon: './icon-192.png'
         });
       }
