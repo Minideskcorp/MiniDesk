@@ -6382,14 +6382,16 @@
 
   function applyRandomWelcome(animate = false) {
     if (!WELCOME_GREETINGS.length) return;
-    let nextIdx = Math.floor(Math.random() * WELCOME_GREETINGS.length);
-    if (WELCOME_GREETINGS.length > 1 && nextIdx === currentWelcomeIdx) {
-      nextIdx = (nextIdx + 1 + Math.floor(Math.random() * (WELCOME_GREETINGS.length - 1))) % WELCOME_GREETINGS.length;
+    if (animate || currentWelcomeIdx < 0) {
+      let nextIdx = Math.floor(Math.random() * WELCOME_GREETINGS.length);
+      if (WELCOME_GREETINGS.length > 1 && nextIdx === currentWelcomeIdx) {
+        nextIdx = (nextIdx + 1 + Math.floor(Math.random() * (WELCOME_GREETINGS.length - 1))) % WELCOME_GREETINGS.length;
+      }
+      currentWelcomeIdx = nextIdx;
     }
-    currentWelcomeIdx = nextIdx;
-    const pick = WELCOME_GREETINGS[nextIdx];
+    const pick = WELCOME_GREETINGS[currentWelcomeIdx];
     const leadIn = currentUser
-      ? HERO_LEAD_INS[nextIdx % HERO_LEAD_INS.length]
+      ? HERO_LEAD_INS[currentWelcomeIdx % HERO_LEAD_INS.length]
       : "Welcome to";
     const eyebrowEl = document.getElementById("heroEyebrow");
     const subtitleEl = document.getElementById("heroSubtitle");
