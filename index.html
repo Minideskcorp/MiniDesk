@@ -2701,13 +2701,6 @@
       </button>
     </div>
     <div class="notif-list" id="notifList"></div>
-    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 2px;">
-      <span style="font-size: 11px; color: var(--muted); font-weight: 500;">Test:</span>
-      <button type="button" class="profile-photo-btn muted" onclick="testSampleAlert('24h')">24h Due</button>
-      <button type="button" class="profile-photo-btn muted" onclick="testSampleAlert('4h')">4h Urgent</button>
-      <button type="button" class="profile-photo-btn muted" onclick="testSampleAlert('overdue')">Overdue</button>
-      <button type="button" class="profile-photo-btn muted" onclick="testSampleAlert('done')">Completed</button>
-    </div>
     <div style="display: flex; gap: 8px;">
       <button type="button" class="btn btn-secondary" id="enablePushBtn" onclick="requestPushPermission()" style="flex: 1;">Enable Alerts</button>
       <button type="button" class="btn btn-secondary-2" onclick="closeNotifModal()" style="flex: 1;">Close</button>
@@ -6229,49 +6222,6 @@
     }
     document.getElementById('notifModal')?.classList.add('active');
   }
-  function testSampleAlert(scenario = '24h') {
-    if (!hasActiveAlerts()) {
-      playUiSound('error');
-      showToastNotification('Alerts are disabled. Tap Enable Alerts first', 'info');
-      return;
-    }
-    const scenarios = {
-      '24h': {
-        title: 'Heads up from Minidesk',
-        body: 'Math 101 · Problem Set 3 is due tomorrow. Plenty of time to crush it!',
-        toastType: 'info'
-      },
-      '4h': {
-        title: 'Quick focus sprint?',
-        body: 'Physics · Lab Report is due in 4 hours. Knock it out now and relax!',
-        toastType: 'warning'
-      },
-      'overdue': {
-        title: 'Still waiting on you',
-        body: 'English · Essay Draft slipped past its deadline. No stress, let’s finish it!',
-        toastType: 'warning'
-      },
-      'done': {
-        title: 'All tasks cleared!',
-        body: 'You crushed every task today. Time for a well-earned breather!',
-        toastType: 'success'
-      }
-    };
-    const pick = scenarios[scenario] || scenarios['24h'];
-    playUiSound(pick.toastType === 'warning' ? 'error' : 'complete');
-    showToastNotification(pick.body, pick.toastType);
-    try {
-      if (window.MinideskNative && typeof window.MinideskNative.showNotification === 'function') {
-        window.MinideskNative.showNotification(pick.title, pick.body);
-      } else if ('Notification' in window && Notification.permission === 'granted' && hasActiveAlerts()) {
-        new Notification(pick.title, {
-          body: pick.body,
-          icon: './icon-192.png'
-        });
-      }
-    } catch (_) {}
-  }
-
   function closeNotifModal() {
     document.getElementById('notifModal')?.classList.remove('active');
   }
