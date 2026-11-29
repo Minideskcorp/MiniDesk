@@ -2200,9 +2200,9 @@
   <div class="container hero-inner">
     <p class="hero-eyebrow" id="heroEyebrow">Welcome to</p>
     <h1 id="heroTitle">Minidesk</h1>
-    <p class="hero-subtitle" id="heroSubtitle">Education is the most powerful weapon which you can use to change the world.</p>
-    <p class="hero-quote-author" id="heroQuoteAuthor">Nelson Mandela</p>
-    <p class="hero-tip" id="heroTip" style="display: none;">Tip: Set your nickname in <button type="button" class="hero-tip-link" onclick="openAuthModal()">Profile</button></p>
+    <p class="hero-subtitle" id="heroSubtitle">Explore the workspace, or sign in with Google to save your work.</p>
+    <p class="hero-quote-author" id="heroQuoteAuthor" style="display: none;"></p>
+    <p class="hero-tip" id="heroTip"><button type="button" class="hero-tip-link" onclick="openAuthModal()">Sign in with Google</button> to sync your tasks and notes.</p>
   </div>
 </header>
 
@@ -5622,11 +5622,12 @@
     const eyebrowEl = document.getElementById('heroEyebrow');
     const titleEl = document.getElementById('heroTitle');
     const subtitleEl = document.getElementById('heroSubtitle');
+    const authorEl = document.getElementById('heroQuoteAuthor');
     const tipEl = document.getElementById('heroTip');
     if (!titleEl) return;
 
     if (currentUser) {
-      applyRandomWelcome();
+      applyRandomWelcome(false);
       const custom = getSavedCustomProfile(currentUser.uid);
       if (custom.displayName && custom.displayName.trim()) {
         titleEl.textContent = custom.displayName.trim();
@@ -5641,9 +5642,14 @@
         }
       }
     } else {
+      if (welcomeFadeTimer) clearTimeout(welcomeFadeTimer);
       if (eyebrowEl) eyebrowEl.textContent = 'Welcome to';
       titleEl.textContent = 'Minidesk';
       if (subtitleEl) subtitleEl.textContent = 'Explore the workspace, or sign in with Google to save your work.';
+      if (authorEl) {
+        authorEl.textContent = '';
+        authorEl.style.display = 'none';
+      }
       if (tipEl) {
         tipEl.innerHTML = '<button type="button" class="hero-tip-link" onclick="openAuthModal()">Sign in with Google</button> to sync your tasks and notes.';
         tipEl.style.display = 'block';
@@ -6613,6 +6619,7 @@
   let welcomeFadeTimer = null;
 
   function applyRandomWelcome(animate = false) {
+    if (!currentUser) return;
     if (!WELCOME_GREETINGS.length) return;
     if (animate || currentWelcomeIdx < 0) {
       let nextIdx = Math.floor(Math.random() * WELCOME_GREETINGS.length);
@@ -6622,18 +6629,20 @@
       currentWelcomeIdx = nextIdx;
     }
     const pick = WELCOME_GREETINGS[currentWelcomeIdx];
-    const leadIn = currentUser
-      ? HERO_LEAD_INS[currentWelcomeIdx % HERO_LEAD_INS.length]
-      : "Welcome to";
+    const leadIn = HERO_LEAD_INS[currentWelcomeIdx % HERO_LEAD_INS.length];
     const eyebrowEl = document.getElementById("heroEyebrow");
     const subtitleEl = document.getElementById("heroSubtitle");
     const authorEl = document.getElementById("heroQuoteAuthor");
     const targets = [eyebrowEl, subtitleEl, authorEl].filter(Boolean);
 
     const applyText = () => {
+      if (!currentUser) return;
       if (eyebrowEl) eyebrowEl.textContent = leadIn;
       if (subtitleEl && pick) subtitleEl.textContent = pick.subtitle;
-      if (authorEl && pick) authorEl.textContent = pick.author || "";
+      if (authorEl && pick) {
+        authorEl.textContent = pick.author || "";
+        authorEl.style.display = pick.author ? "block" : "none";
+      }
     };
 
     if (!animate) {
@@ -6650,7 +6659,7 @@
   }
 
   // Boot (clean initial state, synced live from Firebase)
-  applyRandomWelcome(false);
+  updateHeroGreeting();
   setInterval(() => applyRandomWelcome(true), 15000);
   if (/MinideskApp/i.test(navigator.userAgent) || isAppInstalled) {
     const apkBtn = document.getElementById("apkDownloadBtn");
