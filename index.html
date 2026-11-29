@@ -343,13 +343,13 @@
       align-items: center;
     }
     .hero-inner {
-      min-height: 132px;
+      min-height: 112px;
     }
     .hero-eyebrow {
-      margin: 0 0 6px;
-      font-size: 11px;
+      margin: 0 0 4px;
+      font-size: 10px;
       font-weight: 500;
-      line-height: 14px;
+      line-height: 13px;
       letter-spacing: 0.12em;
       text-transform: uppercase;
       color: var(--muted);
@@ -358,17 +358,17 @@
     h1 {
       margin: 0;
       font-family: var(--font-sans);
-      font-size: clamp(26px, 3.2vw, 34px);
+      font-size: clamp(21px, 2.5vw, 27px);
       font-weight: 600;
       line-height: 1.1;
-      letter-spacing: -0.03em;
+      letter-spacing: -0.025em;
       color: var(--ink-strong);
     }
     .hero-subtitle {
-      margin: 6px 0 0;
-      max-width: 560px;
-      min-height: 46px;
-      font-size: 14px;
+      margin: 5px 0 0;
+      max-width: 540px;
+      min-height: 40px;
+      font-size: 12.5px;
       font-weight: 400;
       line-height: 1.45;
       letter-spacing: normal;
@@ -377,10 +377,11 @@
       transition: opacity 0.85s ease-in-out, transform 0.85s ease-in-out;
     }
     .hero-quote-author {
-      margin: 3px 0 0;
-      min-height: 16px;
-      font-size: 11.5px;
+      margin: 2px 0 0;
+      min-height: 15px;
+      font-size: 10.5px;
       font-weight: 500;
+      font-style: italic;
       line-height: 1.35;
       color: var(--muted);
       transition: opacity 0.85s ease-in-out, transform 0.85s ease-in-out;
@@ -2120,7 +2121,7 @@
     <p class="hero-eyebrow" id="heroEyebrow">Welcome to</p>
     <h1 id="heroTitle">Minidesk</h1>
     <p class="hero-subtitle" id="heroSubtitle">Education is the most powerful weapon which you can use to change the world.</p>
-    <p class="hero-quote-author" id="heroQuoteAuthor">— Nelson Mandela</p>
+    <p class="hero-quote-author" id="heroQuoteAuthor">Nelson Mandela</p>
     <p class="hero-tip" id="heroTip" style="display: none;">Tip: Set your nickname in <button type="button" class="hero-tip-link" onclick="openAuthModal()">Profile</button></p>
   </div>
 </header>
@@ -6364,16 +6365,16 @@
   ];
 
   const HERO_LEAD_INS = [
-    "Keep learning,",
-    "Stay curious,",
-    "Think boldly,",
-    "Stay focused,",
-    "Move forward,",
-    "Grow every day,",
-    "Lead with purpose,",
-    "Believe in yourself,",
-    "Build your future,",
-    "Make today count,"
+    "Keep learning",
+    "Stay curious",
+    "Think boldly",
+    "Stay focused",
+    "Move forward",
+    "Grow every day",
+    "Lead with purpose",
+    "Believe in yourself",
+    "Build your future",
+    "Make today count"
   ];
 
   let currentWelcomeIdx = -1;
@@ -6398,7 +6399,7 @@
     const applyText = () => {
       if (eyebrowEl) eyebrowEl.textContent = leadIn;
       if (subtitleEl && pick) subtitleEl.textContent = pick.subtitle;
-      if (authorEl && pick) authorEl.textContent = pick.author ? "— " + pick.author : "";
+      if (authorEl && pick) authorEl.textContent = pick.author || "";
     };
 
     if (!animate) {
