@@ -133,7 +133,6 @@
       padding-bottom: env(safe-area-inset-bottom, 0);
       text-rendering: optimizeLegibility;
       opacity: 0;
-      will-change: opacity;
       transition: opacity 2.2s cubic-bezier(0.22, 1, 0.36, 1);
     }
     body.page-ready {
@@ -6555,20 +6554,32 @@
     }
   });
 
+  let pageRevealed = false;
+  function tryRevealPage() {
+    if (pageRevealed) return;
+    pageRevealed = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("page-ready")));
+  }
+
   initSvgAppIcons();
   initFirebaseRealtime();
   setInterval(() => checkDeadlineNotifications(false), 60000);
-  const revealPageSmoothly = () => {
-    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("page-ready")));
-  };
-  if (document.fonts && document.fonts.ready) {
-    Promise.race([
-      document.fonts.ready,
-      new Promise(resolve => setTimeout(resolve, 350))
-    ]).then(revealPageSmoothly);
-  } else {
-    setTimeout(revealPageSmoothly, 80);
-  }
+
+  const fontsReadyPromise = (document.fonts && document.fonts.ready)
+    ? Promise.race([document.fonts.ready, new Promise(resolve => setTimeout(resolve, 400))])
+    : Promise.resolve();
+
+  const dataReadyPromise = new Promise(resolve => {
+    const check = setInterval(() => {
+      if (initialFirebaseLoadDone) {
+        clearInterval(check);
+        resolve();
+      }
+    }, 30);
+    setTimeout(() => { clearInterval(check); resolve(); }, 1200);
+  });
+
+  Promise.all([fontsReadyPromise, dataReadyPromise]).then(tryRevealPage);
 </script>
 </body>
 </html>
