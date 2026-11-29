@@ -5839,9 +5839,19 @@
   async function handleApkExternalAuthFlow() {
     if (isMinideskApk() || !firebaseAuth) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('apk_auth') !== '1') return;
+    const isApkAuth = params.get('apk_auth') === '1' || (() => {
+      try { return sessionStorage.getItem('minidesk_apk_auth') === '1'; } catch (_) { return false; }
+    })();
+    if (!isApkAuth) return;
+
+    try { sessionStorage.setItem('minidesk_apk_auth', '1'); } catch (_) {}
+    showApkAuthOverlay('Opening Google Sign-In', null, null, null, false);
 
     const completeAndReturnToApk = (cred, errMsg) => {
+      try {
+        sessionStorage.removeItem('minidesk_apk_auth');
+        sessionStorage.removeItem('minidesk_apk_auth_started');
+      } catch (_) {}
       const idToken = cred && cred.idToken ? cred.idToken : '';
       const accessToken = cred && cred.accessToken ? cred.accessToken : '';
       const intentUrl = buildApkReturnIntent(idToken, accessToken, errMsg || '');
@@ -5866,6 +5876,34 @@
       }
       return p;
     };
+
+    try {
+      const res = await firebaseAuth.getRedirectResult();
+      if (res && res.user) {
+        const cred = firebase.auth.GoogleAuthProvider.credentialFromResult(res) || res.credential;
+        if (cred && (cred.idToken || cred.accessToken)) {
+          completeAndReturnToApk(cred, '');
+          return;
+        }
+      }
+    } catch (err) {
+      if (err && err.code && err.code !== 'auth/no-auth-event') {
+        completeAndReturnToApk(null, err.message || 'Sign in failed');
+        return;
+      }
+    }
+
+    const alreadyStarted = (() => {
+      try { return sessionStorage.getItem('minidesk_apk_auth_started') === '1'; } catch (_) { return false; }
+    })();
+
+    if (!alreadyStarted) {
+      try { sessionStorage.setItem('minidesk_apk_auth_started', '1'); } catch (_) {}
+      try {
+        await firebaseAuth.signInWithRedirect(makeProvider());
+        return;
+      } catch (_) {}
+    }
 
     const showTapPrompt = () => {
       showApkAuthOverlay(
@@ -5963,7 +6001,7 @@
         ts: String(Date.now())
       });
       if (mode === 'saved' && savedEmail) authParams.set('hint', savedEmail);
-      window.location.href = 'https://minidesk-corporation.web.app/?' + authParams.toString();
+      window.location.href = 'https://minidesk-corporation.firebaseapp.com/?' + authParams.toString();
       return;
     }
     const provider = new firebase.auth.GoogleAuthProvider();
