@@ -3253,8 +3253,15 @@
   }
 
   // --- Real-time Clock & Dynamic Badge Updating ---
+  let serverTimeOffsetMs = 0;
+  let realtimeClockTimer = null;
+
+  function getSyncedNow() {
+    return new Date(Date.now() + serverTimeOffsetMs);
+  }
+
   function updateRealtimeClock() {
-    const now = new Date();
+    const now = getSyncedNow();
     const timeEl = document.getElementById("timeisClock");
     const dateEl = document.getElementById("timeisDate");
     if (timeEl) timeEl.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
@@ -3264,6 +3271,15 @@
     }
     updateAllDeadlineBadges();
     checkJustNowMemos();
+  }
+
+  function scheduleRealtimeClock() {
+    if (realtimeClockTimer) clearTimeout(realtimeClockTimer);
+    updateRealtimeClock();
+    const syncedMs = Date.now() + serverTimeOffsetMs;
+    const msIntoSecond = ((syncedMs % 1000) + 1000) % 1000;
+    const delay = (1000 - msIntoSecond) + 5;
+    realtimeClockTimer = setTimeout(scheduleRealtimeClock, delay);
   }
 
   function updateAllDeadlineBadges() {
@@ -5501,6 +5517,14 @@
       firebaseDb = firebase.database();
       isFirebaseReady = true;
 
+      firebaseDb.ref('.info/serverTimeOffset').on('value', snap => {
+        const offset = snap.val();
+        if (typeof offset === 'number' && Number.isFinite(offset)) {
+          serverTimeOffsetMs = offset;
+          scheduleRealtimeClock();
+        }
+      });
+
       if (typeof firebase.auth === 'function') {
         firebaseAuth = firebase.auth();
         firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
@@ -6763,8 +6787,10 @@
   setupCustomDropdowns();
   setupEditModalsInteractions();
   setupClearButtons();
-  updateRealtimeClock();
-  setInterval(updateRealtimeClock, 1000);
+  scheduleRealtimeClock();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") scheduleRealtimeClock();
+  });
   updateCounts();
 
   // Lock text selection and long-press context menu outside editable fields
