@@ -2402,7 +2402,7 @@
       <span class="apk-btn-badge" aria-hidden="true">
         <svg viewBox="0 0 504 320"><use href="#brand-mn"/></svg>
       </span>
-      <span>Download App</span>
+      <span id="apkDownloadLabel">Download App</span>
     </a>
     <div class="footer-powered" aria-label="Powered by GitHub, Firebase, Google, and Antigravity">
       <p class="footer-powered-label">Powered by</p>
@@ -4825,8 +4825,19 @@
     }
     document.getElementById("apkModal")?.classList.add("active");
   }
+  function updateApkDownloadLabel() {
+    const labelEl = document.getElementById("apkDownloadLabel");
+    if (!labelEl) return;
+    const hasDownloaded = (() => {
+      try { return localStorage.getItem("minidesk_apk_downloaded") === "1"; } catch (_) { return false; }
+    })();
+    labelEl.textContent = (hasDownloaded || isAppInstalled) ? "Update App" : "Download App";
+  }
+
   function handleApkDownloadClick() {
     playUiSound("complete");
+    try { localStorage.setItem("minidesk_apk_downloaded", "1"); } catch (_) {}
+    updateApkDownloadLabel();
     showToastNotification("Downloading Minidesk for Android", "install");
   }
   function closeApkModal() {
@@ -6695,6 +6706,7 @@
     const apkBtn = document.getElementById("apkDownloadBtn");
     if (apkBtn) apkBtn.style.display = "none";
   }
+  updateApkDownloadLabel();
   setCustomDate(todayStr());
   setCustomTime("23:59");
   setupCustomDropdowns();
