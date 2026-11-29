@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -28,9 +29,11 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
 
     private static final String APP_URL = "https://minidesk-corporation.web.app/";
+    private static final int FILE_CHOOSER_REQUEST_CODE = 1002;
     private WebView webView;
     private boolean pageFinished = false;
     private String pendingAuthJson = null;
+    private ValueCallback<Uri[]> fileUploadCallback = null;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -71,7 +74,23 @@ public class MainActivity extends Activity {
         }
         settings.setUserAgentString((defaultUa != null ? defaultUa : "") + " MinideskApp/1.0");
 
-        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                if (fileUploadCallback != null) {
+                    fileUploadCallback.onReceiveValue(null);
+                    fileUploadCallback = null;
+                }
+                fileUploadCallback = filePathCallback;
+                try {
+                    startActivityForResult(fileChooserParams.createIntent(), FILE_CHOOSER_REQUEST_CODE);
+                    return true;
+                } catch (Exception e) {
+                    fileUploadCallback = null;
+                    return false;
+                }
+            }
+        });
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -229,6 +248,16 @@ public class MainActivity extends Activity {
                 .build();
 
         manager.notify((int) (System.currentTimeMillis() & 0xfffffff), notif);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FILE_CHOOSER_REQUEST_CODE && fileUploadCallback != null) {
+            Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            fileUploadCallback.onReceiveValue(results);
+            fileUploadCallback = null;
+        }
     }
 
     @Override
