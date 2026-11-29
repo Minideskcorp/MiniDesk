@@ -134,7 +134,7 @@
       text-rendering: optimizeLegibility;
       opacity: 0;
       will-change: opacity;
-      transition: opacity 1.6s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 2.2s cubic-bezier(0.22, 1, 0.36, 1);
     }
     body.page-ready {
       opacity: 1;
@@ -6558,8 +6558,17 @@
   initSvgAppIcons();
   initFirebaseRealtime();
   setInterval(() => checkDeadlineNotifications(false), 60000);
-  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("page-ready")));
-  setTimeout(() => document.body.classList.add("page-ready"), 120);
+  const revealPageSmoothly = () => {
+    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("page-ready")));
+  };
+  if (document.fonts && document.fonts.ready) {
+    Promise.race([
+      document.fonts.ready,
+      new Promise(resolve => setTimeout(resolve, 350))
+    ]).then(revealPageSmoothly);
+  } else {
+    setTimeout(revealPageSmoothly, 80);
+  }
 </script>
 </body>
 </html>
