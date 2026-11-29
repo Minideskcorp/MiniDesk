@@ -2656,7 +2656,6 @@
         <div class="profile-photo-actions">
           <input type="file" id="profileAvatarFile" accept="image/*" style="display:none" onchange="handleProfileAvatarUpload(event)">
           <button type="button" class="profile-photo-btn" onclick="document.getElementById('profileAvatarFile').click()">Change Photo</button>
-          <button type="button" class="profile-photo-btn muted" onclick="resetProfileAvatar()">Use Google Photo</button>
         </div>
       </div>
       <div class="field" style="text-align: center;">
@@ -2669,6 +2668,29 @@
       <button type="button" class="btn btn-danger btn-block btn-compact" onclick="confirmSignOutGoogle()">Sign Out</button>
     </div>
     <button type="button" class="btn btn-secondary-2 btn-block btn-compact" onclick="closeAuthModal()">Close</button>
+  </div>
+</div>
+
+<!-- AVATAR CROP MODAL -->
+<div class="modal-wrap" id="avatarCropModal" role="dialog" aria-modal="true" aria-labelledby="avatarCropTitle">
+  <div class="modal modal-apk" style="max-width: 340px;">
+    <div>
+      <h3 class="apk-modal-title" id="avatarCropTitle">Adjust Photo</h3>
+      <p class="apk-modal-subtitle">Drag to reposition and use the slider to zoom</p>
+    </div>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 12px;">
+      <div style="width: 220px; height: 220px; border-radius: 50%; overflow: hidden; border: 1px solid var(--border-hairline); background: var(--surface-warm); touch-action: none; cursor: grab;">
+        <canvas id="avatarCropCanvas" width="220" height="220" style="width: 220px; height: 220px; display: block;"></canvas>
+      </div>
+      <div style="width: 100%; display: flex; align-items: center; gap: 10px; padding: 0 4px;">
+        <span style="font-size: 11px; color: var(--muted); font-weight: 500;">Zoom</span>
+        <input type="range" id="avatarCropZoom" min="1" max="3" step="0.02" value="1" style="flex: 1; accent-color: var(--ink);">
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px;">
+      <button type="button" class="btn btn-secondary-2 btn-compact" onclick="closeAvatarCropModal()" style="flex: 1;">Cancel</button>
+      <button type="button" class="btn btn-compact" onclick="confirmAvatarCrop()" style="flex: 1;">Confirm</button>
+    </div>
   </div>
 </div>
 
@@ -5538,6 +5560,71 @@
     }
   }
 
+  const avatarCropState = {
+    img: null,
+    zoom: 1,
+    offsetX: 0,
+    offsetY: 0,
+    dragging: false,
+    startX: 0,
+    startY: 0
+  };
+
+  function drawAvatarCropCanvas() {
+    const canvas = document.getElementById('avatarCropCanvas');
+    const img = avatarCropState.img;
+    if (!canvas || !img) return;
+    const ctx = canvas.getContext('2d');
+    const size = canvas.width;
+    ctx.clearRect(0, 0, size, size);
+
+    const baseScale = Math.max(size / img.width, size / img.height);
+    const scale = baseScale * avatarCropState.zoom;
+    const drawW = img.width * scale;
+    const drawH = img.height * scale;
+
+    const maxOffsetX = Math.max(0, (drawW - size) / 2);
+    const maxOffsetY = Math.max(0, (drawH - size) / 2);
+    avatarCropState.offsetX = Math.max(-maxOffsetX, Math.min(maxOffsetX, avatarCropState.offsetX));
+    avatarCropState.offsetY = Math.max(-maxOffsetY, Math.min(maxOffsetY, avatarCropState.offsetY));
+
+    const dx = (size - drawW) / 2 + avatarCropState.offsetX;
+    const dy = (size - drawH) / 2 + avatarCropState.offsetY;
+    ctx.drawImage(img, dx, dy, drawW, drawH);
+  }
+
+  function setupAvatarCropInteractions() {
+    const canvas = document.getElementById('avatarCropCanvas');
+    const zoomInput = document.getElementById('avatarCropZoom');
+    if (!canvas || canvas.dataset.bound) return;
+    canvas.dataset.bound = '1';
+
+    canvas.addEventListener('pointerdown', (e) => {
+      avatarCropState.dragging = true;
+      avatarCropState.startX = e.clientX;
+      avatarCropState.startY = e.clientY;
+      canvas.setPointerCapture?.(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!avatarCropState.dragging) return;
+      avatarCropState.offsetX += e.clientX - avatarCropState.startX;
+      avatarCropState.offsetY += e.clientY - avatarCropState.startY;
+      avatarCropState.startX = e.clientX;
+      avatarCropState.startY = e.clientY;
+      drawAvatarCropCanvas();
+    });
+    const endDrag = () => { avatarCropState.dragging = false; };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    if (zoomInput) {
+      zoomInput.addEventListener('input', () => {
+        avatarCropState.zoom = parseFloat(zoomInput.value) || 1;
+        drawAvatarCropCanvas();
+      });
+    }
+  }
+
   function handleProfileAvatarUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -5545,26 +5632,37 @@
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const size = 160;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        pendingAvatarDraft = canvas.toDataURL('image/jpeg', 0.85);
-        renderProfilePreview(document.getElementById('profileNameInput')?.value, pendingAvatarDraft);
+        avatarCropState.img = img;
+        avatarCropState.zoom = 1;
+        avatarCropState.offsetX = 0;
+        avatarCropState.offsetY = 0;
+        const zoomInput = document.getElementById('avatarCropZoom');
+        if (zoomInput) zoomInput.value = '1';
+        setupAvatarCropInteractions();
+        drawAvatarCropCanvas();
+        document.getElementById('avatarCropModal')?.classList.add('active');
       };
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   }
 
-  function resetProfileAvatar() {
-    pendingAvatarDraft = currentUser?.photoURL || '';
+  function closeAvatarCropModal() {
+    document.getElementById('avatarCropModal')?.classList.remove('active');
+  }
+
+  function confirmAvatarCrop() {
+    const srcCanvas = document.getElementById('avatarCropCanvas');
+    if (!srcCanvas || !avatarCropState.img) return;
+    const outSize = 160;
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = outSize;
+    outCanvas.height = outSize;
+    outCanvas.getContext('2d').drawImage(srcCanvas, 0, 0, outSize, outSize);
+    pendingAvatarDraft = outCanvas.toDataURL('image/jpeg', 0.85);
     renderProfilePreview(document.getElementById('profileNameInput')?.value, pendingAvatarDraft);
+    closeAvatarCropModal();
   }
 
   function saveUserProfile() {
