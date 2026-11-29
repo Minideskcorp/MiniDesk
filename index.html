@@ -350,6 +350,7 @@
       letter-spacing: 0.12em;
       text-transform: uppercase;
       color: var(--muted);
+      transition: opacity 0.45s ease, transform 0.45s ease;
     }
     h1 {
       margin: 0;
@@ -362,13 +363,26 @@
     }
     .hero-subtitle {
       margin: 6px 0 0;
-      max-width: 440px;
+      max-width: 520px;
       font-size: 14px;
       font-weight: 400;
       line-height: 1.45;
       letter-spacing: normal;
       color: var(--body-secondary);
       text-wrap: balance;
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+    .hero-quote-author {
+      margin: 3px 0 0;
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.35;
+      color: var(--muted);
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+    .hero-fading {
+      opacity: 0 !important;
+      transform: translateY(3px);
     }
     .hero-tip {
       margin: 6px 0 0;
@@ -2100,7 +2114,8 @@
   <div class="container hero-inner">
     <p class="hero-eyebrow" id="heroEyebrow">Welcome to</p>
     <h1 id="heroTitle">Minidesk</h1>
-    <p class="hero-subtitle" id="heroSubtitle">Wishing you a bright, focused, and joyful day.</p>
+    <p class="hero-subtitle" id="heroSubtitle">Education is the most powerful weapon which you can use to change the world.</p>
+    <p class="hero-quote-author" id="heroQuoteAuthor">— Nelson Mandela</p>
     <p class="hero-tip" id="heroTip" style="display: none;">Tip: Set your nickname in <button type="button" class="hero-tip-link" onclick="openAuthModal()">Profile</button></p>
   </div>
 </header>
@@ -6238,51 +6253,149 @@
   }
 
   // ========================================================
-  // BRIGHT RANDOM WELCOME GREETINGS (30 VARIATIONS)
+  // POWERFUL QUOTES (100 VARIATIONS, 15S SMOOTH ROTATION)
   // ========================================================
   const WELCOME_GREETINGS = [
-    { eyebrow: "Fresh Start", subtitle: "Wishing you a bright, focused, and joyful day." },
-    { eyebrow: "Good Vibes", subtitle: "One small step at a time makes today shine." },
-    { eyebrow: "Sunny Mind", subtitle: "Clear desk, light heart, ready for great things." },
-    { eyebrow: "Hello There", subtitle: "Hope today brings you calm energy and happy progress." },
-    { eyebrow: "New Page", subtitle: "Every little win today is worth celebrating." },
-    { eyebrow: "Bright Day", subtitle: "Take a deep breath — you have got this." },
-    { eyebrow: "Keep Glowing", subtitle: "Turn your plans into calm, steady progress." },
-    { eyebrow: "Welcome Back", subtitle: "Your space is ready whenever inspiration strikes." },
-    { eyebrow: "Light & Clear", subtitle: "Simple focus brings out your very best." },
-    { eyebrow: "Happy Study", subtitle: "Learning feels lighter when your desk feels calm." },
-    { eyebrow: "Stay Curious", subtitle: "Today is full of small moments to discover." },
-    { eyebrow: "Warm Welcome", subtitle: "Glad you are here — let us make today a good one." },
-    { eyebrow: "Calm Energy", subtitle: "Slow down, smile, and move at your own pace." },
-    { eyebrow: "Bright Focus", subtitle: "A peaceful mind makes every task feel easier." },
-    { eyebrow: "Shine On", subtitle: "Little efforts today bloom into big results tomorrow." },
-    { eyebrow: "Feel Good", subtitle: "Start gentle, stay steady, and enjoy your day." },
-    { eyebrow: "Open Sky", subtitle: "Make room for clarity, creativity, and joy." },
-    { eyebrow: "Today Counts", subtitle: "You are closer than you think — keep going gently." },
-    { eyebrow: "Peaceful Desk", subtitle: "Organize your thoughts and let your day flow." },
-    { eyebrow: "Spark Joy", subtitle: "Cross off one thing, smile, and enjoy the momentum." },
-    { eyebrow: "Golden Hour", subtitle: "Bring a little warmth and kindness to your goals today." },
-    { eyebrow: "Steady Pace", subtitle: "Progress does not have to be loud to be amazing." },
-    { eyebrow: "Happy Notes", subtitle: "Capture bright ideas before they float away." },
-    { eyebrow: "Clear Horizon", subtitle: "Everything you need for a great day starts right here." },
-    { eyebrow: "Mindful Flow", subtitle: "Breathe easy — one task at a time is plenty." },
-    { eyebrow: "Radiant Day", subtitle: "May today feel smooth, productive, and kind to you." },
-    { eyebrow: "Ready Set Go", subtitle: "A tidy plan leaves more time for what you love." },
-    { eyebrow: "Pure Focus", subtitle: "Quiet the noise and enjoy making things happen." },
-    { eyebrow: "Lovely Day", subtitle: "Here is to clear thinking and effortless wins." },
-    { eyebrow: "Smile First", subtitle: "Welcome to your space — make today wonderfully yours." }
+    { eyebrow: "Education & Impact", subtitle: "Education is the most powerful weapon which you can use to change the world.", author: "Nelson Mandela" },
+    { eyebrow: "Stay Hungry", subtitle: "Stay hungry, stay foolish.", author: "Steve Jobs" },
+    { eyebrow: "Growth Mindset", subtitle: "Do not be a know-it-all; be a learn-it-all.", author: "Satya Nadella" },
+    { eyebrow: "Curiosity First", subtitle: "Wear your failure as a badge of honor and keep learning.", author: "Sundar Pichai" },
+    { eyebrow: "Resilience", subtitle: "Greatness comes from character, and character is formed out of adversity.", author: "Jensen Huang" },
+    { eyebrow: "Daily Learning", subtitle: "Read 500 pages every day. That is how knowledge works.", author: "Warren Buffett" },
+    { eyebrow: "Long-Term Vision", subtitle: "Most people overestimate what they can do in one year and underestimate what they can do in ten.", author: "Bill Gates" },
+    { eyebrow: "Mastery", subtitle: "Mastery is not about how fast you learn, but how deeply you understand.", author: "Sal Khan" },
+    { eyebrow: "Voice & Power", subtitle: "One child, one teacher, one book, and one pen can change the world.", author: "Malala Yousafzai" },
+    { eyebrow: "Imagination", subtitle: "Education is not the learning of facts, but the training of the mind to think.", author: "Albert Einstein" },
+    { eyebrow: "Fearless Inquiry", subtitle: "Nothing in life is to be feared, it is only to be understood.", author: "Marie Curie" },
+    { eyebrow: "Best Investment", subtitle: "An investment in knowledge pays the best interest.", author: "Benjamin Franklin" },
+    { eyebrow: "Courage to Learn", subtitle: "Do the best you can until you know better. Then when you know better, do better.", author: "Maya Angelou" },
+    { eyebrow: "Lifelong Growth", subtitle: "Education is the key to unlocking the world, a passport to freedom.", author: "Oprah Winfrey" },
+    { eyebrow: "Future Ready", subtitle: "Your education is a dress rehearsal for a life that is yours to lead.", author: "Nora Ephron" },
+    { eyebrow: "Self-Belief", subtitle: "The future belongs to those who believe in the beauty of their dreams.", author: "Eleanor Roosevelt" },
+    { eyebrow: "First Principles", subtitle: "Think from first principles rather than by analogy.", author: "Elon Musk" },
+    { eyebrow: "Day One", subtitle: "Every day is Day One when you stay curious and keep experimenting.", author: "Jeff Bezos" },
+    { eyebrow: "Purpose", subtitle: "Let your joy be in your journey, not in some distant goal.", author: "Tim Cook" },
+    { eyebrow: "Lean In", subtitle: "Done is better than perfect.", author: "Sheryl Sandberg" },
+    { eyebrow: "Bold Action", subtitle: "You do not learn to walk by following rules. You learn by doing and falling over.", author: "Richard Branson" },
+    { eyebrow: "Wisdom", subtitle: "The roots of education are bitter, but the fruit is sweet.", author: "Aristotle" },
+    { eyebrow: "True Direction", subtitle: "The direction in which education starts a man will determine his future in life.", author: "Plato" },
+    { eyebrow: "Wonder", subtitle: "Wisdom begins in wonder.", author: "Socrates" },
+    { eyebrow: "Continuous Effort", subtitle: "It does not matter how slowly you go as long as you do not stop.", author: "Confucius" },
+    { eyebrow: "Empowerment", subtitle: "Education is the passport to the future, for tomorrow belongs to those who prepare for it today.", author: "Malcolm X" },
+    { eyebrow: "Leadership", subtitle: "Learning and innovation go hand in hand.", author: "Peter Drucker" },
+    { eyebrow: "Adaptability", subtitle: "The illiterate of the 21st century will not be those who cannot read and write, but those who cannot learn, unlearn, and relearn.", author: "Alvin Toffler" },
+    { eyebrow: "Persistence", subtitle: "Genius is one percent inspiration and ninety-nine percent perspiration.", author: "Thomas Edison" },
+    { eyebrow: "Focus", subtitle: "Concentrate all your thoughts upon the work at hand.", author: "Alexander Graham Bell" },
+    { eyebrow: "Discipline", subtitle: "Success is the sum of small efforts, repeated day in and day out.", author: "Robert Collier" },
+    { eyebrow: "Potential", subtitle: "Develop a passion for learning. If you do, you will never cease to grow.", author: "Anthony J. D'Angelo" },
+    { eyebrow: "Opportunity", subtitle: "Learning is not attained by chance, it must be sought for with ardor and attended to with diligence.", author: "Abigail Adams" },
+    { eyebrow: "Character", subtitle: "Intelligence plus character, that is the goal of true education.", author: "Martin Luther King Jr." },
+    { eyebrow: "Action", subtitle: "The secret of getting ahead is getting started.", author: "Mark Twain" },
+    { eyebrow: "Excellence", subtitle: "We are what we repeatedly do. Excellence, then, is not an act, but a habit.", author: "Will Durant" },
+    { eyebrow: "Clarity", subtitle: "Simplicity is about subtracting the obvious and adding the meaningful.", author: "John Maeda" },
+    { eyebrow: "Self-Mastery", subtitle: "Knowing is not enough; we must apply. Willing is not enough; we must do.", author: "Johann Wolfgang von Goethe" },
+    { eyebrow: "Ambition", subtitle: "Live as if you were to die tomorrow. Learn as if you were to live forever.", author: "Mahatma Gandhi" },
+    { eyebrow: "Initiative", subtitle: "Tell me and I forget. Teach me and I remember. Involve me and I learn.", author: "Xun Kuang" },
+    { eyebrow: "Momentum", subtitle: "Start where you are. Use what you have. Do what you can.", author: "Arthur Ashe" },
+    { eyebrow: "Grit", subtitle: "Enthusiasm is common. Endurance is rare.", author: "Angela Duckworth" },
+    { eyebrow: "Mindset", subtitle: "Becoming is better than being.", author: "Carol Dweck" },
+    { eyebrow: "Discovery", subtitle: "The only true wisdom is in knowing you know nothing.", author: "Socrates" },
+    { eyebrow: "Preparation", subtitle: "By failing to prepare, you are preparing to fail.", author: "Benjamin Franklin" },
+    { eyebrow: "Creativity", subtitle: "Creativity is intelligence having fun.", author: "Albert Einstein" },
+    { eyebrow: "Progress", subtitle: "Continuous improvement is better than delayed perfection.", author: "Mark Twain" },
+    { eyebrow: "Depth", subtitle: "Deep work is the superpower of the 21st century.", author: "Cal Newport" },
+    { eyebrow: "Consistency", subtitle: "You do not rise to the level of your goals. You fall to the level of your systems.", author: "James Clear" },
+    { eyebrow: "Perspective", subtitle: "Change the way you look at things and the things you look at change.", author: "Wayne Dyer" },
+    { eyebrow: "Courage", subtitle: "Everything you have ever wanted is on the other side of fear.", author: "George Addair" },
+    { eyebrow: "Innovation", subtitle: "The best way to predict the future is to invent it.", author: "Alan Kay" },
+    { eyebrow: "Craft", subtitle: "Do not watch the clock; do what it does. Keep going.", author: "Sam Levenson" },
+    { eyebrow: "Determination", subtitle: "It always seems impossible until it is done.", author: "Nelson Mandela" },
+    { eyebrow: "Vision", subtitle: "The only limit to our realization of tomorrow will be our doubts of today.", author: "Franklin D. Roosevelt" },
+    { eyebrow: "Humility", subtitle: "If I have seen further, it is by standing on the shoulders of giants.", author: "Isaac Newton" },
+    { eyebrow: "Execution", subtitle: "Ideas are easy. Implementation is hard.", author: "Guy Kawasaki" },
+    { eyebrow: "Open Mind", subtitle: "The mind is not a vessel to be filled, but a fire to be kindled.", author: "Plutarch" },
+    { eyebrow: "Steadiness", subtitle: "Success is walking from failure to failure with no loss of enthusiasm.", author: "Winston Churchill" },
+    { eyebrow: "Self-Reliance", subtitle: "No one can make you feel inferior without your consent.", author: "Eleanor Roosevelt" },
+    { eyebrow: "Dedication", subtitle: "Hard work beats talent when talent fails to work hard.", author: "Kevin Durant" },
+    { eyebrow: "Breakthrough", subtitle: "A person who never made a mistake never tried anything new.", author: "Albert Einstein" },
+    { eyebrow: "Standards", subtitle: "Quality is never an accident; it is always the result of intelligent effort.", author: "John Ruskin" },
+    { eyebrow: "Growth", subtitle: "Anyone who stops learning is old, whether at twenty or eighty.", author: "Henry Ford" },
+    { eyebrow: "Confidence", subtitle: "Whether you think you can, or you think you cannot, you are right.", author: "Henry Ford" },
+    { eyebrow: "Purposeful Work", subtitle: "The only way to do great work is to love what you do.", author: "Steve Jobs" },
+    { eyebrow: "Ownership", subtitle: "Amateurs sit and wait for inspiration, the rest of us just get up and go to work.", author: "Stephen King" },
+    { eyebrow: "Patience", subtitle: "Have patience. All things are difficult before they become easy.", author: "Saadi" },
+    { eyebrow: "Curiosity", subtitle: "I have no special talent. I am only passionately curious.", author: "Albert Einstein" },
+    { eyebrow: "Drive", subtitle: "What we learn with pleasure we never forget.", author: "Alfred Mercier" },
+    { eyebrow: "Equality", subtitle: "Education is the great engine of personal development.", author: "Nelson Mandela" },
+    { eyebrow: "Transformation", subtitle: "Change is the end result of all true learning.", author: "Leo Buscaglia" },
+    { eyebrow: "Strength", subtitle: "Knowledge is power. Information is liberating.", author: "Kofi Annan" },
+    { eyebrow: "Elevation", subtitle: "When you learn, teach. When you get, give.", author: "Maya Angelou" },
+    { eyebrow: "Foundation", subtitle: "Literacy is a bridge from misery to hope.", author: "Kofi Annan" },
+    { eyebrow: "Hope", subtitle: "Education is simply the soul of a society as it passes from one generation to another.", author: "G. K. Chesterton" },
+    { eyebrow: "Independence", subtitle: "The whole purpose of education is to turn mirrors into windows.", author: "Sydney J. Harris" },
+    { eyebrow: "Aspiration", subtitle: "Aim for the moon. If you miss, you may hit a star.", author: "W. Clement Stone" },
+    { eyebrow: "Focus Time", subtitle: "Time is the scarcest resource and unless it is managed nothing else can be managed.", author: "Peter Drucker" },
+    { eyebrow: "Precision", subtitle: "Well done is better than well said.", author: "Benjamin Franklin" },
+    { eyebrow: "Spark", subtitle: "Every student can learn, just not on the same day or in the same way.", author: "George Evans" },
+    { eyebrow: "Builder Mindset", subtitle: "If you are not embarrassed by the first version of your product, you launched too late.", author: "Reid Hoffman" },
+    { eyebrow: "Scale", subtitle: "Move fast with stable infrastructure and keep learning from users.", author: "Mark Zuckerberg" },
+    { eyebrow: "Tenacity", subtitle: "Fall seven times, stand up eight.", author: "Japanese Proverb" },
+    { eyebrow: "Clarity of Mind", subtitle: "Order is the shape upon which beauty depends.", author: "Pearl S. Buck" },
+    { eyebrow: "Lifelong Quest", subtitle: "Develop an appetite for knowledge that never fades.", author: "Michelle Obama" },
+    { eyebrow: "Service", subtitle: "The best way to find yourself is to lose yourself in the service of others.", author: "Mahatma Gandhi" },
+    { eyebrow: "Ambition & Calm", subtitle: "Act as if what you do makes a difference. It does.", author: "William James" },
+    { eyebrow: "Forward", subtitle: "Keep moving forward, opening new doors, and doing new things because we are curious.", author: "Walt Disney" },
+    { eyebrow: "Start Now", subtitle: "The way to get started is to quit talking and begin doing.", author: "Walt Disney" },
+    { eyebrow: "Dream Big", subtitle: "If you can dream it, you can do it.", author: "Walt Disney" },
+    { eyebrow: "Sharp Mind", subtitle: "Reading is to the mind what exercise is to the body.", author: "Joseph Addison" },
+    { eyebrow: "Small Steps", subtitle: "A journey of a thousand miles begins with a single step.", author: "Lao Tzu" },
+    { eyebrow: "Self-Discipline", subtitle: "Mastering others is strength; mastering yourself is true power.", author: "Lao Tzu" },
+    { eyebrow: "Inner Light", subtitle: "What lies behind us and what lies before us are tiny matters compared to what lies within us.", author: "Ralph Waldo Emerson" },
+    { eyebrow: "True Wealth", subtitle: "The beautiful thing about learning is that nobody can take it away from you.", author: "B. B. King" },
+    { eyebrow: "Next Level", subtitle: "Do not let what you cannot do interfere with what you can do.", author: "John Wooden" },
+    { eyebrow: "Daily Habit", subtitle: "Make each day your masterpiece.", author: "John Wooden" },
+    { eyebrow: "Infinite Game", subtitle: "Leadership is not about being in charge. It is about taking care of those in your charge.", author: "Simon Sinek" },
+    { eyebrow: "Why First", subtitle: "People do not buy what you do; they buy why you do it.", author: "Simon Sinek" }
   ];
 
-  function applyRandomWelcome() {
-    const pick = WELCOME_GREETINGS[Math.floor(Math.random() * WELCOME_GREETINGS.length)];
+  let currentWelcomeIdx = -1;
+  let welcomeFadeTimer = null;
+
+  function applyRandomWelcome(animate = false) {
+    if (!WELCOME_GREETINGS.length) return;
+    let nextIdx = Math.floor(Math.random() * WELCOME_GREETINGS.length);
+    if (WELCOME_GREETINGS.length > 1 && nextIdx === currentWelcomeIdx) {
+      nextIdx = (nextIdx + 1 + Math.floor(Math.random() * (WELCOME_GREETINGS.length - 1))) % WELCOME_GREETINGS.length;
+    }
+    currentWelcomeIdx = nextIdx;
+    const pick = WELCOME_GREETINGS[nextIdx];
     const eyebrowEl = document.getElementById("heroEyebrow");
     const subtitleEl = document.getElementById("heroSubtitle");
-    if (eyebrowEl && pick) eyebrowEl.textContent = pick.eyebrow;
-    if (subtitleEl && pick) subtitleEl.textContent = pick.subtitle;
+    const authorEl = document.getElementById("heroQuoteAuthor");
+    const targets = [eyebrowEl, subtitleEl, authorEl].filter(Boolean);
+
+    const applyText = () => {
+      if (eyebrowEl && pick) eyebrowEl.textContent = pick.eyebrow;
+      if (subtitleEl && pick) subtitleEl.textContent = pick.subtitle;
+      if (authorEl && pick) authorEl.textContent = pick.author ? "— " + pick.author : "";
+    };
+
+    if (!animate) {
+      applyText();
+      return;
+    }
+
+    if (welcomeFadeTimer) clearTimeout(welcomeFadeTimer);
+    targets.forEach(el => el.classList.add("hero-fading"));
+    welcomeFadeTimer = setTimeout(() => {
+      applyText();
+      targets.forEach(el => el.classList.remove("hero-fading"));
+    }, 450);
   }
 
   // Boot (clean initial state, synced live from Firebase)
-  applyRandomWelcome();
+  applyRandomWelcome(false);
+  setInterval(() => applyRandomWelcome(true), 15000);
   if (/MinideskApp/i.test(navigator.userAgent) || isAppInstalled) {
     const apkBtn = document.getElementById("apkDownloadBtn");
     if (apkBtn) apkBtn.style.display = "none";
