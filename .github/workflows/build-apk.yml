@@ -59,3 +59,11 @@ jobs:
           name: Minidesk Android App
           files: Minidesk.apk
           make_latest: true
+
+      - name: Deploy APK to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+          channelId: live
+          projectId: minidesk-corporation

@@ -29,6 +29,23 @@
             "value": "no-cache, no-store, must-revalidate"
           }
         ]
+      },
+      {
+        "source": "/Minidesk.apk",
+        "headers": [
+          {
+            "key": "Content-Disposition",
+            "value": "attachment; filename=\"Minidesk.apk\""
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/vnd.android.package-archive"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
       }
     ]
   }
