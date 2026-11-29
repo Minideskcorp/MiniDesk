@@ -1672,9 +1672,9 @@
     }
     .footer-powered-label {
       margin: 0;
-      font-size: 10px;
+      font-size: 8.5px;
       font-weight: 600;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
       color: var(--muted);
     }
@@ -6692,9 +6692,8 @@
       rafId = 0;
       const progress = Math.min(1, currentPull / THRESHOLD);
       ptrEl.style.opacity = String(Math.min(1, progress * 1.2));
-      ptrEl.style.transform = `translate3d(-50%, ${(-44 + currentPull * 0.62).toFixed(1)}px, 0)`;
+      ptrEl.style.transform = `translate3d(-50%, ${(-44 + currentPull * 0.68).toFixed(1)}px, 0)`;
       ptrArc.style.strokeDashoffset = (CIRC * (1 - progress)).toFixed(2);
-      document.body.style.transform = currentPull > 0 ? `translate3d(0, ${currentPull.toFixed(1)}px, 0)` : "";
 
       if (currentPull >= THRESHOLD) {
         ptrEl.classList.add("is-ready");
@@ -6712,7 +6711,6 @@
       startY = e.touches[0].clientY;
       currentPull = 0;
       pulling = true;
-      document.body.style.transition = "opacity 2.2s cubic-bezier(0.22, 1, 0.36, 1)";
     }, { passive: true });
 
     window.addEventListener("touchmove", (e) => {
@@ -6727,7 +6725,7 @@
       }
       if (e.cancelable) e.preventDefault();
       ptrEl.classList.add("is-pulling");
-      currentPull = Math.min(MAX_PULL, dy * 0.45);
+      currentPull = Math.min(MAX_PULL, dy * 0.48);
       if (!rafId) rafId = requestAnimationFrame(applyPullFrame);
     }, { passive: false });
 
@@ -6736,7 +6734,6 @@
       pulling = false;
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       ptrEl.classList.remove("is-pulling");
-      document.body.style.transition = "transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 2.2s cubic-bezier(0.22, 1, 0.36, 1)";
 
       if (currentPull >= THRESHOLD) {
         refreshing = true;
@@ -6746,7 +6743,6 @@
         ptrEl.style.opacity = "";
         ptrArc.style.strokeDashoffset = (CIRC * 0.28).toFixed(2);
         setPtrLabel("Refreshing");
-        document.body.style.transform = "translate3d(0, 52px, 0)";
         setTimeout(() => {
           window.location.reload();
         }, 560);
@@ -6756,7 +6752,6 @@
         ptrEl.style.transform = "translate3d(-50%, -56px, 0)";
         ptrArc.style.strokeDashoffset = String(CIRC);
         setPtrLabel("Pull to refresh");
-        document.body.style.transform = "";
       }
       currentPull = 0;
     };
