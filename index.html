@@ -440,6 +440,7 @@
       line-height: 1.1;
       letter-spacing: -0.025em;
       color: var(--ink-strong);
+      transition: opacity 0.85s ease-in-out, transform 0.85s ease-in-out;
     }
     .hero-subtitle {
       margin: 5px 0 0;
@@ -472,6 +473,7 @@
       font-size: 12px;
       line-height: 1.4;
       color: var(--muted);
+      transition: opacity 0.85s ease-in-out, transform 0.85s ease-in-out;
     }
     .hero-tip-link {
       background: transparent;
@@ -1826,6 +1828,13 @@
     }
     .notif-dot.visible { display: block; }
 
+    @keyframes authReveal {
+      from { opacity: 0; transform: translateY(3px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .auth-reveal {
+      animation: authReveal 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
     .auth-user-btn {
       display: inline-flex;
       align-items: center;
@@ -1842,7 +1851,11 @@
       cursor: pointer;
       max-width: 140px;
       flex: none;
-      transition: background-color 0.15s ease;
+      transition: background-color 0.15s ease, opacity 0.45s ease, transform 0.45s ease;
+    }
+    .auth-user-btn.auth-btn-fading {
+      opacity: 0;
+      transform: scale(0.96);
     }
     .auth-user-btn:hover { background-color: var(--ghost-hover); }
     .auth-avatar {
@@ -5563,7 +5576,12 @@
     }
   }
 
+  let lastRenderedAuthUid = null;
+  let authBtnFadeTimer = null;
+  let heroAuthFadeTimer = null;
+
   function updateAuthUI() {
+    const userBtn = document.getElementById('userAccountBtn');
     const avatarEl = document.getElementById('userAvatarEl');
     const labelEl = document.getElementById('userLabelEl');
     const titleEl = document.getElementById('authModalTitle');
@@ -5579,20 +5597,60 @@
     const navBrandText = document.getElementById('navBrandText');
     const savedEmail = (() => { try { return localStorage.getItem('minidesk_user_email') || ''; } catch (_) { return ''; } })();
 
-    if (timeWidget) timeWidget.style.display = currentUser ? '' : 'none';
-    if (notifBtn) notifBtn.style.display = currentUser ? '' : 'none';
-    if (navBrandText) navBrandText.style.display = currentUser ? '' : 'none';
+    const nextAuthUid = currentUser ? currentUser.uid : null;
+    const isAuthTransition = nextAuthUid !== lastRenderedAuthUid;
+    lastRenderedAuthUid = nextAuthUid;
+
+    [timeWidget, notifBtn, navBrandText].forEach(el => {
+      if (!el) return;
+      if (currentUser) {
+        el.style.display = '';
+        if (isAuthTransition) {
+          el.classList.remove('auth-reveal');
+          void el.offsetWidth;
+          el.classList.add('auth-reveal');
+        }
+      } else {
+        el.style.display = 'none';
+        el.classList.remove('auth-reveal');
+      }
+    });
+
+    const applyAccountPill = () => {
+      if (currentUser) {
+        const custom = getSavedCustomProfile(currentUser.uid);
+        const name = custom.displayName || currentUser.displayName || currentUser.email || 'Account';
+        const photo = custom.photoURL || currentUser.photoURL || '';
+        if (labelEl) labelEl.textContent = name.split(' ')[0];
+        if (avatarEl) {
+          if (photo) avatarEl.innerHTML = `<img src="${esc(photo)}" alt="">`;
+          else avatarEl.textContent = name.charAt(0).toUpperCase();
+        }
+      } else {
+        if (labelEl) labelEl.textContent = 'Sign in';
+        if (avatarEl) {
+          avatarEl.innerHTML = `<svg width="16" height="16" viewBox="0 0 256 262" aria-hidden="true"><path d="M255.878,133.451 C255.878,122.717 255.007,114.884 253.122,106.761 L130.55,106.761 L130.55,155.209 L202.497,155.209 C201.047,167.249 193.214,185.381 175.807,197.565 L175.563,199.187 L214.318,229.21 L217.003,229.478 C241.662,206.704 255.878,173.196 255.878,133.451" fill="#4285F4"/><path d="M130.55,261.1 C165.798,261.1 195.389,249.495 217.003,229.478 L175.807,197.565 C164.783,205.253 149.987,210.62 130.55,210.62 C96.027,210.62 66.726,187.847 56.281,156.37 L54.75,156.5 L14.452,187.687 L13.925,189.152 C35.393,231.798 79.49,261.1 130.55,261.1" fill="#34A853"/><path d="M56.281,156.37 C53.525,148.247 51.93,139.543 51.93,130.55 C51.93,121.556 53.525,112.853 56.136,104.73 L56.063,103 L15.26,71.312 L13.925,71.947 C5.077,89.644 0,109.517 0,130.55 C0,151.583 5.077,171.455 13.925,189.152 L56.281,156.37" fill="#FBBC05"/><path d="M130.55,50.479 C155.064,50.479 171.6,61.068 181.029,69.917 L217.873,33.943 C195.245,12.91 165.798,0 130.55,0 C79.49,0 35.393,29.301 13.925,71.947 L56.136,104.73 C66.726,73.253 96.027,50.479 130.55,50.479" fill="#EB4335"/></svg>`;
+        }
+      }
+    };
+
+    if (isAuthTransition && userBtn) {
+      if (authBtnFadeTimer) clearTimeout(authBtnFadeTimer);
+      userBtn.classList.add('auth-btn-fading');
+      authBtnFadeTimer = setTimeout(() => {
+        applyAccountPill();
+        userBtn.classList.remove('auth-btn-fading');
+        authBtnFadeTimer = null;
+      }, 200);
+    } else if (!authBtnFadeTimer) {
+      applyAccountPill();
+    }
 
     if (currentUser) {
       const custom = getSavedCustomProfile(currentUser.uid);
       const name = custom.displayName || currentUser.displayName || currentUser.email || 'Account';
       const photo = custom.photoURL || currentUser.photoURL || '';
       if (titleEl) titleEl.textContent = 'Profile';
-      if (labelEl) labelEl.textContent = name.split(' ')[0];
-      if (avatarEl) {
-        if (photo) avatarEl.innerHTML = `<img src="${esc(photo)}" alt="">`;
-        else avatarEl.textContent = name.charAt(0).toUpperCase();
-      }
       if (subtitleEl) subtitleEl.textContent = currentUser.email || name;
       if (nameInput) nameInput.value = name;
       pendingAvatarDraft = photo;
@@ -5601,10 +5659,6 @@
       if (signedInBox) signedInBox.style.display = 'flex';
     } else {
       if (titleEl) titleEl.textContent = 'Minidesk Account';
-      if (labelEl) labelEl.textContent = 'Sign in';
-      if (avatarEl) {
-        avatarEl.innerHTML = `<svg width="16" height="16" viewBox="0 0 256 262" aria-hidden="true"><path d="M255.878,133.451 C255.878,122.717 255.007,114.884 253.122,106.761 L130.55,106.761 L130.55,155.209 L202.497,155.209 C201.047,167.249 193.214,185.381 175.807,197.565 L175.563,199.187 L214.318,229.21 L217.003,229.478 C241.662,206.704 255.878,173.196 255.878,133.451" fill="#4285F4"/><path d="M130.55,261.1 C165.798,261.1 195.389,249.495 217.003,229.478 L175.807,197.565 C164.783,205.253 149.987,210.62 130.55,210.62 C96.027,210.62 66.726,187.847 56.281,156.37 L54.75,156.5 L14.452,187.687 L13.925,189.152 C35.393,231.798 79.49,261.1 130.55,261.1" fill="#34A853"/><path d="M56.281,156.37 C53.525,148.247 51.93,139.543 51.93,130.55 C51.93,121.556 53.525,112.853 56.136,104.73 L56.063,103 L15.26,71.312 L13.925,71.947 C5.077,89.644 0,109.517 0,130.55 C0,151.583 5.077,171.455 13.925,189.152 L56.281,156.37" fill="#FBBC05"/><path d="M130.55,50.479 C155.064,50.479 171.6,61.068 181.029,69.917 L217.873,33.943 C195.245,12.91 165.798,0 130.55,0 C79.49,0 35.393,29.301 13.925,71.947 L56.136,104.73 C66.726,73.253 96.027,50.479 130.55,50.479" fill="#EB4335"/></svg>`;
-      }
       if (subtitleEl) {
         subtitleEl.textContent = savedEmail
           ? 'Choose an account to continue.'
@@ -5623,10 +5677,10 @@
       if (signedOutBox) signedOutBox.style.display = 'flex';
       if (signedInBox) signedInBox.style.display = 'none';
     }
-    updateHeroGreeting();
+    updateHeroGreeting(isAuthTransition);
   }
 
-  function updateHeroGreeting() {
+  function updateHeroGreeting(animate = false) {
     const eyebrowEl = document.getElementById('heroEyebrow');
     const titleEl = document.getElementById('heroTitle');
     const subtitleEl = document.getElementById('heroSubtitle');
@@ -5634,34 +5688,53 @@
     const tipEl = document.getElementById('heroTip');
     if (!titleEl) return;
 
-    if (currentUser) {
-      applyRandomWelcome(false);
-      const custom = getSavedCustomProfile(currentUser.uid);
-      if (custom.displayName && custom.displayName.trim()) {
-        titleEl.textContent = custom.displayName.trim();
-        if (tipEl) tipEl.style.display = 'none';
+    const applyHeroState = () => {
+      if (currentUser) {
+        applyRandomWelcome(false);
+        const custom = getSavedCustomProfile(currentUser.uid);
+        if (custom.displayName && custom.displayName.trim()) {
+          titleEl.textContent = custom.displayName.trim();
+          if (tipEl) tipEl.style.display = 'none';
+        } else {
+          const googleFirst = (currentUser.displayName || '').trim().split(/\s+/)[0];
+          const emailNick = (currentUser.email || '').split('@')[0];
+          titleEl.textContent = googleFirst || emailNick || 'Minidesk';
+          if (tipEl) {
+            tipEl.innerHTML = 'Tip: Set your nickname in <button type="button" class="hero-tip-link" onclick="openAuthModal()">Profile</button>';
+            tipEl.style.display = 'block';
+          }
+        }
       } else {
-        const googleFirst = (currentUser.displayName || '').trim().split(/\s+/)[0];
-        const emailNick = (currentUser.email || '').split('@')[0];
-        titleEl.textContent = googleFirst || emailNick || 'Minidesk';
+        if (welcomeFadeTimer) clearTimeout(welcomeFadeTimer);
+        if (eyebrowEl) eyebrowEl.textContent = 'Welcome to';
+        titleEl.textContent = 'Minidesk';
+        if (subtitleEl) subtitleEl.textContent = 'Explore the workspace, or sign in with Google to save your work.';
+        if (authorEl) {
+          authorEl.textContent = '';
+          authorEl.style.display = 'none';
+        }
         if (tipEl) {
-          tipEl.innerHTML = 'Tip: Set your nickname in <button type="button" class="hero-tip-link" onclick="openAuthModal()">Profile</button>';
+          tipEl.innerHTML = '<button type="button" class="hero-tip-link" onclick="openAuthModal()">Sign in with Google</button> to sync your tasks and notes.';
           tipEl.style.display = 'block';
         }
       }
-    } else {
+    };
+
+    if (animate) {
       if (welcomeFadeTimer) clearTimeout(welcomeFadeTimer);
-      if (eyebrowEl) eyebrowEl.textContent = 'Welcome to';
-      titleEl.textContent = 'Minidesk';
-      if (subtitleEl) subtitleEl.textContent = 'Explore the workspace, or sign in with Google to save your work.';
-      if (authorEl) {
-        authorEl.textContent = '';
-        authorEl.style.display = 'none';
-      }
-      if (tipEl) {
-        tipEl.innerHTML = '<button type="button" class="hero-tip-link" onclick="openAuthModal()">Sign in with Google</button> to sync your tasks and notes.';
-        tipEl.style.display = 'block';
-      }
+      if (heroAuthFadeTimer) clearTimeout(heroAuthFadeTimer);
+      const targets = [eyebrowEl, titleEl, subtitleEl, authorEl, tipEl].filter(Boolean);
+      targets.forEach(el => el.classList.add('hero-fading'));
+      heroAuthFadeTimer = setTimeout(() => {
+        applyHeroState();
+        targets.forEach(el => el.classList.remove('hero-fading'));
+        heroAuthFadeTimer = null;
+      }, 380);
+      return;
+    }
+
+    if (!heroAuthFadeTimer) {
+      applyHeroState();
     }
   }
 
