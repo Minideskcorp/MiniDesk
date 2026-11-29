@@ -5856,13 +5856,15 @@
       const accessToken = cred && cred.accessToken ? cred.accessToken : '';
       const intentUrl = buildApkReturnIntent(idToken, accessToken, errMsg || '');
       showApkAuthOverlay(
-        errMsg ? 'Could not sign in' : 'Signed in successfully',
+        errMsg ? 'Could not sign in' : 'Google account connected. Returning to Minidesk',
         'Open Minidesk',
         () => { window.location.href = intentUrl; },
         intentUrl,
         false
       );
-      window.location.href = intentUrl;
+      setTimeout(() => {
+        window.location.replace(intentUrl);
+      }, 150);
     };
 
     const makeProvider = () => {
