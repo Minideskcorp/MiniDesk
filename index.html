@@ -2701,6 +2701,7 @@
     <div class="notif-list" id="notifList"></div>
     <div style="display: flex; gap: 8px;">
       <button type="button" class="btn btn-secondary" id="enablePushBtn" onclick="requestPushPermission()" style="flex: 1;">Enable Alerts</button>
+      <button type="button" class="btn btn-secondary-2" onclick="testSampleAlert()">Test</button>
       <button type="button" class="btn btn-secondary-2" onclick="closeNotifModal()" style="flex: 1;">Close</button>
     </div>
   </div>
@@ -6175,6 +6176,19 @@
     }
     document.getElementById('notifModal')?.classList.add('active');
   }
+  function testSampleAlert() {
+    playUiSound('complete');
+    showToastNotification('Sample reminder: Assignment due in 2 hours', 'info');
+    try {
+      if ('Notification' in window && Notification.permission === 'granted' && hasActiveAlerts()) {
+        new Notification('Minidesk Reminder', {
+          body: 'Sample reminder: Assignment due in 2 hours',
+          icon: './icon-192.png'
+        });
+      }
+    } catch (_) {}
+  }
+
   function closeNotifModal() {
     document.getElementById('notifModal')?.classList.remove('active');
   }
