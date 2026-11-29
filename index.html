@@ -272,9 +272,9 @@
     }
     .nav .container {
       min-height: 64px;
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
+      display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 16px;
     }
 
@@ -2388,7 +2388,7 @@
   <div class="container footer-content">
     <svg class="footer-logo" viewBox="0 0 504 320" aria-hidden="true"><use href="#brand-mn"/></svg>
     <p class="footer-editorial">“Plan your day, find your way”</p>
-    <a href="https://github.com/Minideskcorp/MiniDesk/releases/latest/download/Minidesk.apk" download="Minidesk.apk" class="apk-download-btn" id="apkDownloadBtn" onclick="handleApkDownloadClick()">
+    <a href="https://github.com/Minideskcorp/MiniDesk/releases/latest/download/Minidesk.apk" download="Minidesk.apk" target="_blank" rel="noopener noreferrer" class="apk-download-btn" id="apkDownloadBtn" onclick="handleApkDownloadClick()">
       <span class="apk-btn-badge" aria-hidden="true">
         <svg viewBox="0 0 504 320"><use href="#brand-mn"/></svg>
       </span>
