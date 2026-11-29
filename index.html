@@ -1527,7 +1527,9 @@
       transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
       z-index: 9999;
       pointer-events: none;
-      white-space: nowrap;
+      max-width: min(360px, calc(100vw - 32px));
+      white-space: normal;
+      line-height: 1.35;
     }
     .toast-notification.active {
       opacity: 1;

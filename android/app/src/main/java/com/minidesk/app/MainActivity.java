@@ -220,7 +220,7 @@ public class MainActivity extends Activity {
                 : new Notification.Builder(this);
 
         Notification notif = builder
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_minidesk)
                 .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher))
                 .setContentTitle(title != null && !title.isEmpty() ? title : "Minidesk")
                 .setContentText(body != null ? body : "")
