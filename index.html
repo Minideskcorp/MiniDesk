@@ -1517,9 +1517,10 @@
       border-radius: var(--radius-sm);
       font-size: 14px;
       font-weight: 500;
-      line-height: 20px;
+      line-height: 1.35;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 8px;
       box-shadow: var(--shadow-deep);
       opacity: 0;
@@ -1527,9 +1528,14 @@
       transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
       z-index: 9999;
       pointer-events: none;
-      max-width: min(360px, calc(100vw - 32px));
+      width: max-content;
+      max-width: 80vw;
       white-space: normal;
-      line-height: 1.35;
+      text-align: center;
+      overflow-wrap: break-word;
+    }
+    .toast-notification .toast-message {
+      min-width: 0;
     }
     .toast-notification.active {
       opacity: 1;
