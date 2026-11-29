@@ -10,6 +10,7 @@ import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -220,6 +221,7 @@ public class MainActivity extends Activity {
 
         Notification notif = builder
                 .setSmallIcon(R.mipmap.ic_launcher)
+                .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher))
                 .setContentTitle(title != null && !title.isEmpty() ? title : "Minidesk")
                 .setContentText(body != null ? body : "")
                 .setAutoCancel(true)

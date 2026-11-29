@@ -6219,23 +6219,23 @@
   function testSampleAlert(scenario = '24h') {
     const scenarios = {
       '24h': {
-        title: 'Upcoming Deadline (24h)',
-        body: 'Math 101 · Problem Set 3 is due in 24 hours',
+        title: 'Heads up from Minidesk',
+        body: 'Math 101 · Problem Set 3 is due tomorrow. Plenty of time to crush it!',
         toastType: 'info'
       },
       '4h': {
-        title: 'Urgent Deadline (4h)',
-        body: 'Physics · Lab Report is due in 4 hours',
+        title: 'Quick focus sprint?',
+        body: 'Physics · Lab Report is due in 4 hours. Knock it out now and relax!',
         toastType: 'warning'
       },
       'overdue': {
-        title: 'Overdue Task',
-        body: 'English · Essay Draft was due 1 hour ago',
+        title: 'Still waiting on you',
+        body: 'English · Essay Draft slipped past its deadline. No stress, let’s finish it!',
         toastType: 'warning'
       },
       'done': {
-        title: 'All Tasks Completed',
-        body: 'Great job! You have no pending tasks today',
+        title: 'All tasks cleared!',
+        body: 'You crushed every task today. Time for a well-earned breather!',
         toastType: 'success'
       }
     };
