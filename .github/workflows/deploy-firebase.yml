@@ -22,10 +22,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Fetch latest Minidesk.apk from Releases
-        run: |
-          curl -fsSL "https://github.com/Minideskcorp/MiniDesk/releases/latest/download/Minidesk.apk" -o Minidesk.apk
-
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
