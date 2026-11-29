@@ -349,12 +349,15 @@
       flex-shrink: 0;
     }
     .timeis-clock {
-      display: inline-block;
-      min-width: 64px;
-      text-align: right;
-      font-family: var(--font-mono);
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      min-width: 58px;
+      height: 18px;
+      font-family: var(--font-sans);
       font-size: 13px;
       font-weight: 600;
+      line-height: 18px;
       letter-spacing: 0.01em;
       font-variant-numeric: tabular-nums;
       color: var(--ink);
@@ -367,9 +370,14 @@
       flex: none;
     }
     .timeis-date {
+      display: inline-flex;
+      align-items: center;
+      height: 18px;
+      font-family: var(--font-sans);
       font-size: 13px;
       font-weight: 400;
       line-height: 18px;
+      font-variant-numeric: tabular-nums;
       color: var(--body-secondary);
       white-space: nowrap;
       flex: none;
