@@ -114,11 +114,9 @@
       height: 0 !important;
     }
 
-    html { scroll-behavior: smooth; }
-
-    @keyframes pageGentleFadeIn {
-      from { opacity: 0; }
-      to { opacity: 1; }
+    html {
+      scroll-behavior: smooth;
+      background-color: #FFFFFF;
     }
 
     body {
@@ -134,7 +132,12 @@
       -moz-osx-font-smoothing: grayscale;
       padding-bottom: env(safe-area-inset-bottom, 0);
       text-rendering: optimizeLegibility;
-      animation: pageGentleFadeIn 1.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+      opacity: 0;
+      will-change: opacity;
+      transition: opacity 1.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.page-ready {
+      opacity: 1;
     }
 
     /* Suppress browser blue focus rectangles on buttons, links, checkboxes, and controls */
@@ -6555,6 +6558,8 @@
   initSvgAppIcons();
   initFirebaseRealtime();
   setInterval(() => checkDeadlineNotifications(false), 60000);
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("page-ready")));
+  setTimeout(() => document.body.classList.add("page-ready"), 120);
 </script>
 </body>
 </html>
