@@ -5845,6 +5845,8 @@
     if (!isApkAuth) return;
 
     try { sessionStorage.setItem('minidesk_apk_auth', '1'); } catch (_) {}
+    document.body.style.transition = 'none';
+    document.body.classList.add('page-ready');
     showApkAuthOverlay('Opening Google Sign-In', null, null, null, false);
 
     const completeAndReturnToApk = (cred, errMsg) => {
@@ -5864,7 +5866,7 @@
       );
       setTimeout(() => {
         window.location.replace(intentUrl);
-      }, 150);
+      }, 650);
     };
 
     const makeProvider = () => {
