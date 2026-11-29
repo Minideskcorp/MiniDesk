@@ -5847,7 +5847,10 @@
     try { sessionStorage.setItem('minidesk_apk_auth', '1'); } catch (_) {}
     document.body.style.transition = 'none';
     document.body.classList.add('page-ready');
-    showApkAuthOverlay('Opening Google Sign-In', null, null, null, false);
+    const alreadyStarted = (() => {
+      try { return sessionStorage.getItem('minidesk_apk_auth_started') === '1'; } catch (_) { return false; }
+    })();
+    showApkAuthOverlay(alreadyStarted ? '' : 'Opening Google Sign-In', null, null, null, false);
 
     const completeAndReturnToApk = (cred, errMsg) => {
       try {
@@ -5887,10 +5890,6 @@
         return;
       }
     }
-
-    const alreadyStarted = (() => {
-      try { return sessionStorage.getItem('minidesk_apk_auth_started') === '1'; } catch (_) { return false; }
-    })();
 
     if (!alreadyStarted) {
       try { sessionStorage.setItem('minidesk_apk_auth_started', '1'); } catch (_) {}
