@@ -6038,7 +6038,9 @@
 
   function sendBrowserNotification(title, body) {
     try {
-      if ('Notification' in window && Notification.permission === 'granted' && isAlertsEnabled()) {
+      if (window.MinideskNative && typeof window.MinideskNative.showNotification === 'function' && hasActiveAlerts()) {
+        window.MinideskNative.showNotification(title, body);
+      } else if ('Notification' in window && Notification.permission === 'granted' && isAlertsEnabled()) {
         new Notification(title, { body, icon: './icon-192.png' });
       }
     } catch (_) {}
@@ -6180,7 +6182,9 @@
     playUiSound('complete');
     showToastNotification('Sample reminder: Assignment due in 2 hours', 'info');
     try {
-      if ('Notification' in window && Notification.permission === 'granted' && hasActiveAlerts()) {
+      if (window.MinideskNative && typeof window.MinideskNative.showNotification === 'function') {
+        window.MinideskNative.showNotification('Minidesk Reminder', 'Sample reminder: Assignment due in 2 hours');
+      } else if ('Notification' in window && Notification.permission === 'granted' && hasActiveAlerts()) {
         new Notification('Minidesk Reminder', {
           body: 'Sample reminder: Assignment due in 2 hours',
           icon: './icon-192.png'

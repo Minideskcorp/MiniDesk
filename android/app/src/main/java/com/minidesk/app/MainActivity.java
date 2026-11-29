@@ -1,15 +1,22 @@
 package com.minidesk.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -98,7 +105,16 @@ public class MainActivity extends Activity {
             }
         });
 
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void showNotification(String title, String body) {
+                showNativeNotification(title, body);
+            }
+        }, "MinideskNative");
+
         setContentView(webView);
+        createNotificationChannel();
+        requestNotificationPermissionIfNeeded();
         handleAuthIntent(getIntent());
         webView.clearCache(true);
         webView.loadUrl(APP_URL);
@@ -158,6 +174,59 @@ public class MainActivity extends Activity {
             String js = "if (window.handleNativeAuthCallback) { window.handleNativeAuthCallback(" + jsonPayload + "); } else { window._pendingNativeAuth = " + jsonPayload + "; }";
             webView.evaluateJavascript(js, null);
         });
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                    "minidesk_reminders",
+                    "Minidesk Reminders",
+                    NotificationManager.IMPORTANCE_HIGH
+            );
+            channel.setDescription("Task deadline reminders");
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) {
+                manager.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1001);
+            }
+        }
+    }
+
+    private void showNativeNotification(String title, String body) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1001);
+                return;
+            }
+        }
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager == null) return;
+
+        Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, openIntent, flags);
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, "minidesk_reminders")
+                : new Notification.Builder(this);
+
+        Notification notif = builder
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title != null && !title.isEmpty() ? title : "Minidesk")
+                .setContentText(body != null ? body : "")
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build();
+
+        manager.notify((int) (System.currentTimeMillis() & 0xfffffff), notif);
     }
 
     @Override
