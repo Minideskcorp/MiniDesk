@@ -6081,19 +6081,19 @@
     try { return localStorage.getItem('minidesk_alerts_enabled') !== '0'; } catch (_) { return true; }
   }
 
+  function hasActiveAlerts() {
+    if (!('Notification' in window)) return isAlertsEnabled();
+    if (Notification.permission === 'granted') return isAlertsEnabled();
+    return localStorage.getItem('minidesk_alerts_enabled') === '1';
+  }
+
   function openNotifModal() {
     renderNotificationsList();
     const pushBtn = document.getElementById('enablePushBtn');
     if (pushBtn) {
-      if (!('Notification' in window)) {
-        pushBtn.style.display = 'none';
-      } else if (Notification.permission === 'granted' && isAlertsEnabled()) {
-        pushBtn.textContent = 'Disable Alerts';
-        pushBtn.disabled = false;
-      } else {
-        pushBtn.textContent = 'Enable Alerts';
-        pushBtn.disabled = false;
-      }
+      pushBtn.style.display = '';
+      pushBtn.disabled = false;
+      pushBtn.textContent = hasActiveAlerts() ? 'Disable Alerts' : 'Enable Alerts';
     }
     document.getElementById('notifModal')?.classList.add('active');
   }
@@ -6101,26 +6101,22 @@
     document.getElementById('notifModal')?.classList.remove('active');
   }
   async function requestPushPermission() {
-    if (!('Notification' in window)) return;
-    if (Notification.permission === 'granted') {
-      const next = !isAlertsEnabled();
-      try { localStorage.setItem('minidesk_alerts_enabled', next ? '1' : '0'); } catch (_) {}
-      playUiSound(next ? 'complete' : 'delete');
-      showToastNotification(next ? 'Alerts enabled' : 'Alerts disabled', next ? 'success' : 'info');
+    if (hasActiveAlerts()) {
+      try { localStorage.setItem('minidesk_alerts_enabled', '0'); } catch (_) {}
+      playUiSound('delete');
+      showToastNotification('Alerts disabled', 'info');
       openNotifModal();
       return;
     }
     try {
-      const perm = await Notification.requestPermission();
-      if (perm === 'granted') {
-        try { localStorage.setItem('minidesk_alerts_enabled', '1'); } catch (_) {}
-        playUiSound('complete');
-        showToastNotification('Browser alerts enabled', 'success');
-        openNotifModal();
-      } else {
-        showToastNotification('Browser alerts blocked', 'warning');
+      if ('Notification' in window && Notification.permission === 'default' && !isMinideskApk()) {
+        await Notification.requestPermission();
       }
     } catch (_) {}
+    try { localStorage.setItem('minidesk_alerts_enabled', '1'); } catch (_) {}
+    playUiSound('complete');
+    showToastNotification('Alerts enabled', 'success');
+    openNotifModal();
   }
   document.getElementById('notifModal')?.addEventListener('click', e => {
     if (e.target.id === 'notifModal') closeNotifModal();
