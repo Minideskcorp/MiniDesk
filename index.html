@@ -146,55 +146,47 @@
       position: fixed;
       top: 0;
       left: 50%;
-      transform: translate(-50%, -64px);
+      transform: translate3d(-50%, -56px, 0);
       z-index: 9500;
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 7px 14px 7px 10px;
+      padding: 7px 14px;
       border-radius: 999px;
       background: var(--surface);
       border: 1px solid var(--border-hairline);
       box-shadow: var(--shadow-soft);
       pointer-events: none;
       opacity: 0;
-      transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.24s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .ptr-indicator.is-pulling {
-      transition: opacity 0.12s ease;
+      transition: none;
     }
     .ptr-indicator.is-refreshing {
       opacity: 1;
-      transform: translate(-50%, 14px);
+      transform: translate3d(-50%, 14px, 0);
     }
-    .ptr-ring {
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      background: var(--surface-warm);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--ink-strong);
-      transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease;
-    }
-    .ptr-indicator.is-ready .ptr-ring {
-      background: var(--ink-strong);
-      color: #FFFFFF;
-    }
-    .ptr-ring svg {
+    .ptr-spinner {
       width: 14px;
-      height: 9px;
-      display: block;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid var(--hairline);
+      border-top-color: var(--ink-strong);
+      flex: none;
+      transition: border-color 0.2s ease;
     }
-    @keyframes ptrPulse {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(0.86); }
+    .ptr-indicator.is-ready .ptr-spinner {
+      border-color: var(--ink-strong);
+      border-top-color: var(--ink-strong);
     }
-    .ptr-indicator.is-refreshing .ptr-ring {
-      background: var(--ink-strong);
-      color: #FFFFFF;
-      animation: ptrPulse 0.9s ease-in-out infinite;
+    @keyframes ptrSpin {
+      to { transform: rotate(360deg); }
+    }
+    .ptr-indicator.is-refreshing .ptr-spinner {
+      border-color: var(--hairline);
+      border-top-color: var(--ink-strong);
+      animation: ptrSpin 0.7s linear infinite;
     }
     .ptr-label {
       font-size: 11.5px;
@@ -2144,9 +2136,7 @@
 
 <!-- Custom Pull-to-Refresh Indicator -->
 <div class="ptr-indicator" id="ptrIndicator" aria-hidden="true">
-  <span class="ptr-ring" id="ptrRing">
-    <svg viewBox="0 0 504 320"><use href="#brand-mn"/></svg>
-  </span>
+  <span class="ptr-spinner" id="ptrRing"></span>
   <span class="ptr-label" id="ptrLabel">Pull to refresh</span>
 </div>
 
@@ -6652,7 +6642,7 @@
     setTimeout(() => { clearInterval(check); resolve(); }, 1200);
   });
 
-  // Custom Pull-to-Refresh (follows finger + Minidesk animation)
+  // Custom Pull-to-Refresh (60fps GPU-accelerated, no logo, smooth release)
   (function initCustomPullToRefresh() {
     const ptrEl = document.getElementById("ptrIndicator");
     const ptrRing = document.getElementById("ptrRing");
@@ -6660,45 +6650,20 @@
     if (!ptrEl || !ptrRing || !ptrLabel) return;
 
     const THRESHOLD = 68;
-    const MAX_PULL = 112;
+    const MAX_PULL = 108;
     let startY = 0;
     let currentPull = 0;
     let pulling = false;
     let refreshing = false;
+    let rafId = 0;
 
-    const setPageOffset = (px, animate) => {
-      document.body.style.transition = animate
-        ? "transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 2.2s cubic-bezier(0.22, 1, 0.36, 1)"
-        : "opacity 2.2s cubic-bezier(0.22, 1, 0.36, 1)";
-      document.body.style.transform = px > 0 ? `translateY(${px}px)` : "";
-    };
-
-    window.addEventListener("touchstart", (e) => {
-      if (refreshing || window.scrollY > 2) return;
-      if (document.querySelector(".modal-wrap.active")) return;
-      if (e.touches.length !== 1) return;
-      startY = e.touches[0].clientY;
-      currentPull = 0;
-      pulling = true;
-    }, { passive: true });
-
-    window.addEventListener("touchmove", (e) => {
-      if (!pulling || refreshing) return;
-      const dy = e.touches[0].clientY - startY;
-      if (dy <= 0 || window.scrollY > 2) {
-        if (currentPull > 0) {
-          currentPull = 0;
-          setPageOffset(0, false);
-          ptrEl.style.opacity = "0";
-        }
-        return;
-      }
-      currentPull = Math.min(MAX_PULL, dy * 0.48);
+    const applyPullFrame = () => {
+      rafId = 0;
       const progress = Math.min(1, currentPull / THRESHOLD);
-      ptrEl.classList.add("is-pulling");
-      ptrEl.style.opacity = String(Math.min(1, progress * 1.15));
-      ptrEl.style.transform = `translate(-50%, ${Math.round(-46 + currentPull * 0.65)}px)`;
-      ptrRing.style.transform = `rotate(${Math.round(progress * 180)}deg) scale(${0.82 + progress * 0.18})`;
+      ptrEl.style.opacity = String(Math.min(1, progress * 1.2));
+      ptrEl.style.transform = `translate3d(-50%, ${(-44 + currentPull * 0.62).toFixed(1)}px, 0)`;
+      ptrRing.style.transform = `rotate(${Math.round(progress * 270)}deg)`;
+      document.body.style.transform = currentPull > 0 ? `translate3d(0, ${currentPull.toFixed(1)}px, 0)` : "";
 
       if (currentPull >= THRESHOLD) {
         ptrEl.classList.add("is-ready");
@@ -6707,13 +6672,40 @@
         ptrEl.classList.remove("is-ready");
         ptrLabel.textContent = "Pull to refresh";
       }
-      setPageOffset(currentPull, false);
+    };
+
+    window.addEventListener("touchstart", (e) => {
+      if (refreshing || window.scrollY > 0) return;
+      if (document.querySelector(".modal-wrap.active")) return;
+      if (e.touches.length !== 1) return;
+      startY = e.touches[0].clientY;
+      currentPull = 0;
+      pulling = true;
+      document.body.style.transition = "opacity 2.2s cubic-bezier(0.22, 1, 0.36, 1)";
     }, { passive: true });
+
+    window.addEventListener("touchmove", (e) => {
+      if (!pulling || refreshing) return;
+      const dy = e.touches[0].clientY - startY;
+      if (dy <= 0 || window.scrollY > 0) {
+        if (currentPull > 0) {
+          currentPull = 0;
+          if (!rafId) rafId = requestAnimationFrame(applyPullFrame);
+        }
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
+      ptrEl.classList.add("is-pulling");
+      currentPull = Math.min(MAX_PULL, dy * 0.45);
+      if (!rafId) rafId = requestAnimationFrame(applyPullFrame);
+    }, { passive: false });
 
     const finishPull = () => {
       if (!pulling || refreshing) return;
       pulling = false;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       ptrEl.classList.remove("is-pulling");
+      document.body.style.transition = "transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 2.2s cubic-bezier(0.22, 1, 0.36, 1)";
 
       if (currentPull >= THRESHOLD) {
         refreshing = true;
@@ -6723,16 +6715,16 @@
         ptrEl.style.opacity = "";
         ptrRing.style.transform = "";
         ptrLabel.textContent = "Refreshing";
-        setPageOffset(54, true);
+        document.body.style.transform = "translate3d(0, 52px, 0)";
         setTimeout(() => {
           window.location.reload();
-        }, 550);
+        }, 520);
       } else {
         ptrEl.classList.remove("is-ready");
         ptrEl.style.opacity = "0";
-        ptrEl.style.transform = "translate(-50%, -64px)";
+        ptrEl.style.transform = "translate3d(-50%, -56px, 0)";
         ptrRing.style.transform = "";
-        setPageOffset(0, true);
+        document.body.style.transform = "";
       }
       currentPull = 0;
     };
