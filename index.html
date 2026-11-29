@@ -168,25 +168,30 @@
       transform: translate3d(-50%, 14px, 0);
     }
     .ptr-spinner {
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      border: 2px solid var(--hairline);
-      border-top-color: var(--ink-strong);
+      width: 16px;
+      height: 16px;
       flex: none;
-      transition: border-color 0.2s ease;
+      display: block;
     }
-    .ptr-indicator.is-ready .ptr-spinner {
-      border-color: var(--ink-strong);
-      border-top-color: var(--ink-strong);
+    .ptr-spinner .ptr-track {
+      fill: none;
+      stroke: var(--hairline);
+      stroke-width: 2.2;
+    }
+    .ptr-spinner .ptr-arc {
+      fill: none;
+      stroke: var(--ink-strong);
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+      transition: stroke-dashoffset 0.08s linear;
     }
     @keyframes ptrSpin {
       to { transform: rotate(360deg); }
     }
     .ptr-indicator.is-refreshing .ptr-spinner {
-      border-color: var(--hairline);
-      border-top-color: var(--ink-strong);
-      animation: ptrSpin 0.7s linear infinite;
+      animation: ptrSpin 0.75s linear infinite;
     }
     .ptr-label {
       font-size: 11.5px;
@@ -194,6 +199,11 @@
       color: var(--ink-body);
       letter-spacing: -0.01em;
       white-space: nowrap;
+      transition: opacity 0.14s ease, transform 0.14s ease;
+    }
+    .ptr-label.is-swapping {
+      opacity: 0;
+      transform: translateY(2px);
     }
 
     /* Suppress browser blue focus rectangles on buttons, links, checkboxes, and controls */
@@ -2136,7 +2146,10 @@
 
 <!-- Custom Pull-to-Refresh Indicator -->
 <div class="ptr-indicator" id="ptrIndicator" aria-hidden="true">
-  <span class="ptr-spinner" id="ptrRing"></span>
+  <svg class="ptr-spinner" id="ptrRing" viewBox="0 0 24 24">
+    <circle class="ptr-track" cx="12" cy="12" r="9"/>
+    <circle class="ptr-arc" id="ptrArc" cx="12" cy="12" r="9"/>
+  </svg>
   <span class="ptr-label" id="ptrLabel">Pull to refresh</span>
 </div>
 
@@ -6642,12 +6655,17 @@
     setTimeout(() => { clearInterval(check); resolve(); }, 1200);
   });
 
-  // Custom Pull-to-Refresh (60fps GPU-accelerated, no logo, smooth release)
+  // Custom Pull-to-Refresh (60fps GPU-accelerated, progressive SVG ring, smooth label swap)
   (function initCustomPullToRefresh() {
     const ptrEl = document.getElementById("ptrIndicator");
     const ptrRing = document.getElementById("ptrRing");
+    const ptrArc = document.getElementById("ptrArc");
     const ptrLabel = document.getElementById("ptrLabel");
-    if (!ptrEl || !ptrRing || !ptrLabel) return;
+    if (!ptrEl || !ptrRing || !ptrArc || !ptrLabel) return;
+
+    const CIRC = 2 * Math.PI * 9; // ~56.55
+    ptrArc.style.strokeDasharray = String(CIRC);
+    ptrArc.style.strokeDashoffset = String(CIRC);
 
     const THRESHOLD = 68;
     const MAX_PULL = 108;
@@ -6656,21 +6674,34 @@
     let pulling = false;
     let refreshing = false;
     let rafId = 0;
+    let lastLabelText = "Pull to refresh";
+    let labelTimer = null;
+
+    const setPtrLabel = (nextText) => {
+      if (nextText === lastLabelText) return;
+      lastLabelText = nextText;
+      if (labelTimer) clearTimeout(labelTimer);
+      ptrLabel.classList.add("is-swapping");
+      labelTimer = setTimeout(() => {
+        ptrLabel.textContent = nextText;
+        ptrLabel.classList.remove("is-swapping");
+      }, 110);
+    };
 
     const applyPullFrame = () => {
       rafId = 0;
       const progress = Math.min(1, currentPull / THRESHOLD);
       ptrEl.style.opacity = String(Math.min(1, progress * 1.2));
       ptrEl.style.transform = `translate3d(-50%, ${(-44 + currentPull * 0.62).toFixed(1)}px, 0)`;
-      ptrRing.style.transform = `rotate(${Math.round(progress * 270)}deg)`;
+      ptrArc.style.strokeDashoffset = (CIRC * (1 - progress)).toFixed(2);
       document.body.style.transform = currentPull > 0 ? `translate3d(0, ${currentPull.toFixed(1)}px, 0)` : "";
 
       if (currentPull >= THRESHOLD) {
         ptrEl.classList.add("is-ready");
-        ptrLabel.textContent = "Release to refresh";
+        setPtrLabel("Release to refresh");
       } else {
         ptrEl.classList.remove("is-ready");
-        ptrLabel.textContent = "Pull to refresh";
+        setPtrLabel("Pull to refresh");
       }
     };
 
@@ -6713,17 +6744,18 @@
         ptrEl.classList.add("is-refreshing");
         ptrEl.style.transform = "";
         ptrEl.style.opacity = "";
-        ptrRing.style.transform = "";
-        ptrLabel.textContent = "Refreshing";
+        ptrArc.style.strokeDashoffset = (CIRC * 0.28).toFixed(2);
+        setPtrLabel("Refreshing");
         document.body.style.transform = "translate3d(0, 52px, 0)";
         setTimeout(() => {
           window.location.reload();
-        }, 520);
+        }, 560);
       } else {
         ptrEl.classList.remove("is-ready");
         ptrEl.style.opacity = "0";
         ptrEl.style.transform = "translate3d(-50%, -56px, 0)";
-        ptrRing.style.transform = "";
+        ptrArc.style.strokeDashoffset = String(CIRC);
+        setPtrLabel("Pull to refresh");
         document.body.style.transform = "";
       }
       currentPull = 0;
