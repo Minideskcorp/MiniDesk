@@ -5499,8 +5499,9 @@
         }
         firebaseAuth.onAuthStateChanged(user => {
           currentUser = user || null;
-          updateAuthUI();
           if (user) {
+            closeAuthModal(true);
+            updateAuthUI();
             try {
               localStorage.setItem('minidesk_user_email', user.email || '');
               localStorage.setItem('minidesk_user_uid', user.uid || '');
@@ -5523,7 +5524,8 @@
               photoURL: user.photoURL || '',
               lastLoginAt: Date.now()
             }).catch(() => {});
-            closeAuthModal();
+          } else {
+            updateAuthUI();
           }
           detachFirebaseListeners();
           setupFirebaseRealtimeListeners();
@@ -5791,8 +5793,17 @@
     updateAuthUI();
     document.getElementById('authModal')?.classList.add('active');
   }
-  function closeAuthModal() {
-    document.getElementById('authModal')?.classList.remove('active');
+  function closeAuthModal(instant = false) {
+    const modal = document.getElementById('authModal');
+    if (!modal) return;
+    if (instant) {
+      modal.style.transition = 'none';
+      modal.classList.remove('active');
+      void modal.offsetWidth;
+      modal.style.transition = '';
+    } else {
+      modal.classList.remove('active');
+    }
   }
 
   function isMinideskApk() {
@@ -5958,6 +5969,7 @@
       return;
     }
     if (!payload.idToken && !payload.accessToken) return;
+    closeAuthModal(true);
     try {
       const cred = firebase.auth.GoogleAuthProvider.credential(payload.idToken || null, payload.accessToken || null);
       await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
@@ -5989,6 +6001,7 @@
     }
     const savedEmail = (() => { try { return localStorage.getItem('minidesk_user_email') || ''; } catch (_) { return ''; } })();
     if (isMinideskApk()) {
+      closeAuthModal(true);
       if (mode === 'saved' && savedEmail) {
         try {
           const recent = JSON.parse(localStorage.getItem('minidesk_recent_apk_auth') || 'null');
