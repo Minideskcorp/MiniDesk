@@ -6794,7 +6794,8 @@
 
     if (isLaimueMode) {
       if (!frame.getAttribute("src")) {
-        frame.setAttribute("src", frame.dataset.src || "./laimue/index.html?embedded=1");
+        const baseSrc = frame.dataset.src || "./laimue/index.html?embedded=1";
+        frame.setAttribute("src", baseSrc + "&v=" + Date.now());
       }
       if (heroEl) heroEl.style.display = "none";
       if (bandEl) bandEl.style.display = "none";
