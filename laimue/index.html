@@ -13,6 +13,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Sarabun:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
   <style>
     :root {
       /* === Minidesk (Notion-inspired) Design System Tokens === */
@@ -2026,7 +2029,174 @@ English: The quick brown fox jumps over the lazy dog.
     }
   }
 
-  async function dbSaveProfile(profile) {
+  // ========================================================
+  // FIREBASE CLOUD STORAGE & GOOGLE AUTH
+  // ========================================================
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyAUk1sp5Zgy77QqyMFq45jfVRw9Q6C8dpw",
+    authDomain: "minidesk-corporation.firebaseapp.com",
+    databaseURL: "https://minidesk-corporation-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "minidesk-corporation",
+    storageBucket: "minidesk-corporation.firebasestorage.app",
+    messagingSenderId: "586207402424",
+    appId: "1:586207402424:web:4fc2c038b563e24582174d",
+    measurementId: "G-FLFGKC0FDK"
+  };
+
+  let firebaseDb = null;
+  let firebaseAuth = null;
+  let currentUser = null;
+  let cloudSyncedUid = null;
+
+  function serializeProfileForCloud(p) {
+    return {
+      id: p.id,
+      name: p.name || "ลายมือของฉัน",
+      createdAt: p.createdAt || Date.now(),
+      updatedAt: p.updatedAt || Date.now(),
+      samplesByCharJson: JSON.stringify(p.samplesByChar || {}),
+      customCharactersJson: JSON.stringify(p.customCharacters || [])
+    };
+  }
+
+  function deserializeProfileFromCloud(raw, fallbackId) {
+    if (!raw || typeof raw !== "object") return null;
+    let samples = {};
+    let custom = [];
+    try {
+      samples = raw.samplesByCharJson ? JSON.parse(raw.samplesByCharJson) : (raw.samplesByChar || {});
+    } catch (_) { samples = {}; }
+    try {
+      custom = raw.customCharactersJson ? JSON.parse(raw.customCharactersJson) : (raw.customCharacters || []);
+    } catch (_) { custom = []; }
+    return {
+      id: raw.id || fallbackId,
+      name: typeof raw.name === "string" && raw.name.trim() ? raw.name : "ลายมือของฉัน",
+      createdAt: raw.createdAt || Date.now(),
+      updatedAt: raw.updatedAt || Date.now(),
+      samplesByChar: samples && typeof samples === "object" ? samples : {},
+      customCharacters: Array.isArray(custom) ? custom : []
+    };
+  }
+
+  function cloudSaveProfile(profile) {
+    if (!firebaseDb || !currentUser || !profile?.id) return;
+    firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/profiles/${profile.id}`)
+      .set(serializeProfileForCloud(profile))
+      .catch(err => console.warn("[Laimue Cloud] Save profile failed:", err));
+  }
+
+  function cloudDeleteProfile(profileId) {
+    if (!firebaseDb || !currentUser || !profileId) return;
+    firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/profiles/${profileId}`)
+      .remove()
+      .catch(err => console.warn("[Laimue Cloud] Delete profile failed:", err));
+  }
+
+  function cloudSaveMeta(meta) {
+    if (!firebaseDb || !currentUser) return;
+    firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/meta`)
+      .set(meta)
+      .catch(err => console.warn("[Laimue Cloud] Save meta failed:", err));
+  }
+
+  async function syncFromFirebaseForUser(user) {
+    if (!firebaseDb || !user || cloudSyncedUid === user.uid) return;
+    try {
+      const snap = await firebaseDb.ref(`minidesk/users/${user.uid}/laimue`).once("value");
+      const val = snap.val();
+      const cloudProfilesObj = val?.profiles;
+      const cloudList = [];
+      if (cloudProfilesObj && typeof cloudProfilesObj === "object") {
+        for (const [pid, raw] of Object.entries(cloudProfilesObj)) {
+          const parsed = deserializeProfileFromCloud(raw, pid);
+          if (parsed) cloudList.push(parsed);
+        }
+      }
+
+      if (cloudList.length > 0) {
+        cloudList.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        state.profiles = cloudList;
+        const cMeta = val.meta || {};
+        state.activeProfileId = cMeta.activeProfileId && cloudList.some(p => p.id === cMeta.activeProfileId)
+          ? cMeta.activeProfileId
+          : cloudList[0].id;
+        state.settings = { ...DEFAULT_SETTINGS, ...(cMeta.settings || {}) };
+        if (typeof cMeta.editorText === "string") state.editorText = cMeta.editorText;
+        for (const p of cloudList) await dbSaveProfile(p, false);
+        await dbSaveMeta({ activeProfileId: state.activeProfileId, settings: state.settings, editorText: state.editorText }, false);
+      } else {
+        // First time on cloud: migrate any existing local profiles up to Firebase
+        for (const p of state.profiles) cloudSaveProfile(p);
+        cloudSaveMeta({ activeProfileId: state.activeProfileId, settings: state.settings, editorText: state.editorText });
+      }
+      cloudSyncedUid = user.uid;
+      if (state.ready) {
+        renderApp();
+        if (document.getElementById("profileModal")?.classList.contains("active")) renderProfileModalBody();
+      }
+    } catch (err) {
+      console.warn("[Laimue Cloud] Sync failed:", err);
+    }
+  }
+
+  function initFirebase() {
+    if (typeof firebase === "undefined") return;
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+      firebaseDb = firebase.database();
+      firebaseAuth = firebase.auth();
+      firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+      firebaseAuth.onAuthStateChanged(user => {
+        currentUser = user || null;
+        if (user) {
+          syncFromFirebaseForUser(user);
+        } else {
+          cloudSyncedUid = null;
+        }
+        if (document.getElementById("profileModal")?.classList.contains("active")) {
+          renderProfileModalBody();
+        }
+      });
+    } catch (err) {
+      console.warn("[Laimue Firebase] Init failed:", err);
+    }
+  }
+
+  async function signInGoogleFromLaimue() {
+    if (!firebaseAuth) return;
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      const res = await firebaseAuth.signInWithPopup(provider);
+      if (res?.user) {
+        playUiSound("complete");
+        showToast(`เข้าสู่ระบบ ${res.user.email}`, "success");
+      }
+    } catch (err) {
+      if (err && (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment")) {
+        try { await firebaseAuth.signInWithRedirect(provider); return; } catch (_) {}
+      }
+      if (err?.code !== "auth/popup-closed-by-user") {
+        playUiSound("error");
+        showToast(err?.message || "เข้าสู่ระบบไม่สำเร็จ", "warning");
+      }
+    }
+  }
+
+  async function signOutGoogleFromLaimue() {
+    if (!firebaseAuth) return;
+    try {
+      await firebaseAuth.signOut();
+      playUiSound("delete");
+      showToast("ออกจากระบบแล้ว", "info");
+      renderProfileModalBody();
+    } catch (_) {}
+  }
+
+  async function dbSaveProfile(profile, syncCloud = true) {
+    if (syncCloud) cloudSaveProfile(profile);
     try {
       const db = await openDb();
       await new Promise((res, rej) => {
@@ -2046,7 +2216,8 @@ English: The quick brown fox jumps over the lazy dog.
     }
   }
 
-  async function dbDeleteProfile(id) {
+  async function dbDeleteProfile(id, syncCloud = true) {
+    if (syncCloud) cloudDeleteProfile(id);
     try {
       const db = await openDb();
       await new Promise((res, rej) => {
@@ -2067,7 +2238,8 @@ English: The quick brown fox jumps over the lazy dog.
     }, 250);
   }
 
-  async function dbSaveMeta(meta) {
+  async function dbSaveMeta(meta, syncCloud = true) {
+    if (syncCloud) cloudSaveMeta(meta);
     try {
       const db = await openDb();
       await new Promise((res, rej) => {
@@ -3818,6 +3990,24 @@ English: The quick brown fox jumps over the lazy dog.
     const active = getActiveProfile();
     if (!body) return;
     body.innerHTML = `
+      <div style="padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+          ${currentUser
+            ? `<div style="width: 30px; height: 30px; border-radius: 999px; overflow: hidden; background: var(--primary-tint); color: var(--primary-pressed); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex: none;">${currentUser.photoURL ? `<img src="${esc(currentUser.photoURL)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc((currentUser.displayName || currentUser.email || "U").charAt(0).toUpperCase())}</div>
+               <div style="min-width: 0;">
+                 <div style="font-size: 12.5px; font-weight: 700; color: var(--ink-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(currentUser.email || currentUser.displayName || "")}</div>
+                 <div style="font-size: 11px; color: var(--success); font-weight: 600;">ซิงค์ฐานข้อมูล Google แล้ว</div>
+               </div>`
+            : `<div style="min-width: 0;">
+                 <div style="font-size: 12.5px; font-weight: 700; color: var(--ink-strong);">ยังไม่ได้เข้าสู่ระบบ</div>
+                 <div style="font-size: 11px; color: var(--body-secondary);">บันทึกเฉพาะในเครื่อง</div>
+               </div>`}
+        </div>
+        ${currentUser
+          ? `<button type="button" class="btn btn-secondary btn-sm" id="laimueSignOutBtn">ออกจากระบบ</button>`
+          : `<button type="button" class="btn btn-primary btn-sm" id="laimueSignInBtn">เข้าสู่ระบบ Google</button>`}
+      </div>
+
       <div style="padding: 14px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline);">
         <div style="font-size: 12.5px; font-weight: 700; color: var(--ink-strong); margin-bottom: 10px;">สำรองข้อมูล (JSON)</div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
@@ -3862,6 +4052,9 @@ English: The quick brown fox jumps over the lazy dog.
         </div>
       </form>
     `;
+
+    document.getElementById("laimueSignInBtn")?.addEventListener("click", signInGoogleFromLaimue);
+    document.getElementById("laimueSignOutBtn")?.addEventListener("click", signOutGoogleFromLaimue);
 
     document.getElementById("exportProfileJsonBtn")?.addEventListener("click", () => {
       const payload = { app: "laimue-handwriting", version: 1, exportedAt: new Date().toISOString(), profile: active };
@@ -4132,12 +4325,14 @@ English: The quick brown fox jumps over the lazy dog.
     document.body.classList.add("is-embedded");
   }
   scheduleClock();
+  initFirebase();
   dbLoadAll().then(({ profiles, meta }) => {
     state.profiles = profiles;
     state.activeProfileId = meta.activeProfileId;
     state.settings = meta.settings;
     state.editorText = meta.editorText;
     state.ready = true;
+    if (currentUser) syncFromFirebaseForUser(currentUser);
     renderApp();
     document.body.classList.add("page-ready");
   });
