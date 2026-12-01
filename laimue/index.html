@@ -1047,9 +1047,121 @@
     .range-head span:first-child { color: var(--body-secondary); font-weight: 500; }
     .range-head span:last-child { font-family: var(--font-mono); font-weight: 600; color: var(--ink-strong); }
     input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
       width: 100%;
-      accent-color: var(--primary);
+      height: 6px;
+      border-radius: 999px;
+      background: var(--hairline);
+      outline: none;
       cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.12); }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Custom Color Picker Popover (Minidesk Standard) */
+    .color-picker-wrap { position: relative; display: inline-flex; }
+    .custom-color-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      padding: 2px;
+      border: 1px solid var(--border-hairline);
+      background: conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .custom-color-btn:hover { transform: scale(1.08); }
+    .custom-color-btn-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      border: 2px solid #FFFFFF;
+    }
+    .color-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      z-index: 180;
+      width: 232px;
+      background-color: var(--surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      box-shadow: var(--shadow-soft), 0 10px 28px rgba(0, 0, 0, 0.1);
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+      pointer-events: none;
+      visibility: hidden;
+      transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+    }
+    .color-picker-wrap.open .color-popover {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+      visibility: visible;
+    }
+    .color-sv-box {
+      position: relative;
+      width: 100%;
+      height: 130px;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      cursor: crosshair;
+      touch-action: none;
+      border: 1px solid var(--border-hairline);
+    }
+    .color-sv-cursor {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.4);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .color-hue-bar {
+      position: relative;
+      width: 100%;
+      height: 12px;
+      margin-top: 10px;
+      border-radius: 999px;
+      background: linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+      cursor: pointer;
+      touch-action: none;
+    }
+    .color-hue-thumb {
+      position: absolute;
+      top: 50%;
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      border: 2px solid var(--ink);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
     }
 
     /* =========================================
@@ -1693,9 +1805,11 @@ English: The quick brown fox jumps over the lazy dog.
     document.querySelectorAll(".custom-dropdown.open").forEach(el => {
       if (el !== except) el.classList.remove("open");
     });
+    const cw = document.getElementById("customColorWrap");
+    if (cw && cw !== except) cw.classList.remove("open");
   }
   document.addEventListener("click", e => {
-    if (!e.target.closest(".custom-dropdown")) closeAllDropdowns();
+    if (!e.target.closest(".custom-dropdown") && !e.target.closest("#customColorWrap")) closeAllDropdowns();
   });
 
   function renderDropdownHtml({ id, options, value, style = "", dropUp = false }) {
@@ -3141,7 +3255,24 @@ English: The quick brown fox jumps over the lazy dog.
                   <div style="font-size: 12px; font-weight: 600; color: var(--body-secondary); margin-bottom: 8px;">สีหมึก</div>
                   <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
                     ${INK_COLORS.map(c => `<button type="button" class="ink-dot ${s.inkColor.toLowerCase() === c.hex.toLowerCase() ? "active" : ""}" data-ink="${c.hex}" title="${c.name}" style="background-color: ${c.hex};"></button>`).join("")}
-                    <input type="color" id="customInkPicker" value="${s.inkColor}" title="เลือกสีหมึกเอง" style="width: 28px; height: 28px; border-radius: 99px; border: 1px solid var(--border-hairline); cursor: pointer;">
+                    <div class="color-picker-wrap" id="customColorWrap">
+                      <button type="button" class="custom-color-btn" id="customInkTrigger" title="เลือกสีหมึกเอง" aria-label="เลือกสีหมึกเอง">
+                        <span class="custom-color-btn-inner" id="customInkPreview" style="background-color: ${esc(s.inkColor)};"></span>
+                      </button>
+                      <div class="color-popover" id="customColorPopover">
+                        <div class="color-sv-box" id="colorSvBox">
+                          <canvas id="colorSvCanvas" width="206" height="130" style="width: 100%; height: 100%; display: block;"></canvas>
+                          <div class="color-sv-cursor" id="colorSvCursor"></div>
+                        </div>
+                        <div class="color-hue-bar" id="colorHueBar">
+                          <div class="color-hue-thumb" id="colorHueThumb"></div>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px; margin-top: 10px;">
+                          <span style="font-size: 11px; font-weight: 600; color: var(--body-secondary);">HEX</span>
+                          <input type="text" id="customHexInput" class="field-input font-mono-code" value="${esc(s.inkColor)}" maxlength="7" style="height: 30px; font-size: 12px;">
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -3301,12 +3432,7 @@ English: The quick brown fox jumps over the lazy dog.
       scheduleMetaSave();
       renderWriter();
     }));
-    document.getElementById("customInkPicker")?.addEventListener("input", e => {
-      state.settings.inkColor = e.target.value;
-      document.querySelectorAll("[data-ink]").forEach(b => b.classList.toggle("active", b.dataset.ink.toLowerCase() === e.target.value.toLowerCase()));
-      scheduleMetaSave();
-      drawWriterPaper();
-    });
+    setupCustomColorPicker();
     bindDropdown("writerPenDropdown", WRITER_PEN_OPTIONS, val => { state.settings.penStyle = val; scheduleMetaSave(); drawWriterPaper(); });
     bindDropdown("writerPaperDropdown", WRITER_PAPER_OPTIONS, val => { state.settings.paperStyle = val; scheduleMetaSave(); renderWriter(); });
     bindDropdown("writerFallbackDropdown", WRITER_FALLBACK_OPTIONS, val => { state.settings.fallbackMode = val; scheduleMetaSave(); drawWriterPaper(); });
@@ -3348,6 +3474,132 @@ English: The quick brown fox jumps over the lazy dog.
       state.assignments[best.tokenKey] = next.id;
       drawWriterPaper();
       showToast(`สลับลายมือตัว "${best.char}" เป็นแบบที่ ${((idx + 1) % list.length) + 1}/${list.length}`);
+    });
+  }
+
+  function hexToHsv(hex) {
+    let h = hex.replace("#", "").trim();
+    if (h.length === 3) h = h.split("").map(c => c + c).join("");
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return { h: 225, s: 0.75, v: 0.42 };
+    const r = parseInt(h.slice(0, 2), 16) / 255;
+    const g = parseInt(h.slice(2, 4), 16) / 255;
+    const b = parseInt(h.slice(4, 6), 16) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let hue = 0;
+    if (d !== 0) {
+      if (max === r) hue = ((g - b) / d) % 6;
+      else if (max === g) hue = (b - r) / d + 2;
+      else hue = (r - g) / d + 4;
+      hue = Math.round(hue * 60);
+      if (hue < 0) hue += 360;
+    }
+    return { h: hue, s: max === 0 ? 0 : d / max, v: max };
+  }
+
+  function hsvToHex(h, s, v) {
+    const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const toHex = n => Math.round((n + m) * 255).toString(16).padStart(2, "0");
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+  }
+
+  function setupCustomColorPicker() {
+    const wrap = document.getElementById("customColorWrap");
+    const trigger = document.getElementById("customInkTrigger");
+    const preview = document.getElementById("customInkPreview");
+    const svBox = document.getElementById("colorSvBox");
+    const svCanvas = document.getElementById("colorSvCanvas");
+    const svCursor = document.getElementById("colorSvCursor");
+    const hueBar = document.getElementById("colorHueBar");
+    const hueThumb = document.getElementById("colorHueThumb");
+    const hexInput = document.getElementById("customHexInput");
+    if (!wrap || !trigger || !svCanvas) return;
+
+    let hsv = hexToHsv(state.settings.inkColor);
+
+    const drawSv = () => {
+      const ctx = svCanvas.getContext("2d");
+      if (!ctx) return;
+      const w = svCanvas.width, h = svCanvas.height;
+      ctx.fillStyle = `hsl(${hsv.h}, 100%, 50%)`;
+      ctx.fillRect(0, 0, w, h);
+      const wg = ctx.createLinearGradient(0, 0, w, 0);
+      wg.addColorStop(0, "#ffffff");
+      wg.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = wg;
+      ctx.fillRect(0, 0, w, h);
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, "rgba(0,0,0,0)");
+      bg.addColorStop(1, "#000000");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+    };
+
+    const syncUI = (updateHex = true) => {
+      const hex = hsvToHex(hsv.h, hsv.s, hsv.v);
+      if (svCursor) {
+        svCursor.style.left = `${hsv.s * 100}%`;
+        svCursor.style.top = `${(1 - hsv.v) * 100}%`;
+      }
+      if (hueThumb) hueThumb.style.left = `${(hsv.h / 360) * 100}%`;
+      if (preview) preview.style.backgroundColor = hex;
+      if (updateHex && hexInput) hexInput.value = hex;
+      state.settings.inkColor = hex;
+      document.querySelectorAll("[data-ink]").forEach(b => b.classList.toggle("active", b.dataset.ink.toLowerCase() === hex.toLowerCase()));
+      scheduleMetaSave();
+      drawWriterPaper();
+    };
+
+    trigger.addEventListener("click", e => {
+      e.stopPropagation();
+      const willOpen = !wrap.classList.contains("open");
+      closeAllDropdowns(willOpen ? wrap : null);
+      wrap.classList.toggle("open", willOpen);
+      if (willOpen) {
+        hsv = hexToHsv(state.settings.inkColor);
+        drawSv();
+        if (svCursor) { svCursor.style.left = `${hsv.s * 100}%`; svCursor.style.top = `${(1 - hsv.v) * 100}%`; }
+        if (hueThumb) hueThumb.style.left = `${(hsv.h / 360) * 100}%`;
+        playUiSound("tap");
+      }
+    });
+
+    const pickSv = e => {
+      const r = svBox.getBoundingClientRect();
+      hsv.s = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      hsv.v = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+      syncUI(true);
+    };
+    let dragSv = false;
+    svBox.addEventListener("pointerdown", e => { e.stopPropagation(); svBox.setPointerCapture(e.pointerId); dragSv = true; pickSv(e); });
+    svBox.addEventListener("pointermove", e => { if (dragSv) pickSv(e); });
+    svBox.addEventListener("pointerup", () => { dragSv = false; });
+
+    const pickHue = e => {
+      const r = hueBar.getBoundingClientRect();
+      hsv.h = Math.max(0, Math.min(359, Math.round(((e.clientX - r.left) / r.width) * 360)));
+      drawSv();
+      syncUI(true);
+    };
+    let dragHue = false;
+    hueBar.addEventListener("pointerdown", e => { e.stopPropagation(); hueBar.setPointerCapture(e.pointerId); dragHue = true; pickHue(e); });
+    hueBar.addEventListener("pointermove", e => { if (dragHue) pickHue(e); });
+    hueBar.addEventListener("pointerup", () => { dragHue = false; });
+
+    hexInput?.addEventListener("input", e => {
+      let val = e.target.value.trim();
+      if (!val.startsWith("#")) val = "#" + val;
+      if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+        hsv = hexToHsv(val);
+        drawSv();
+        syncUI(false);
+      }
     });
   }
 
