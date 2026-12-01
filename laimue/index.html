@@ -2048,24 +2048,27 @@ English: The quick brown fox jumps over the lazy dog.
   let currentUser = null;
   let cloudSyncedUid = null;
 
-  function serializeProfileForCloud(p) {
-    return {
-      id: p.id,
-      name: p.name || "ลายมือของฉัน",
-      createdAt: p.createdAt || Date.now(),
-      updatedAt: p.updatedAt || Date.now(),
-      samplesByCharJson: JSON.stringify(p.samplesByChar || {}),
-      customCharactersJson: JSON.stringify(p.customCharacters || [])
-    };
+  function encodeCharKey(ch) {
+    return "c_" + Array.from(String(ch)).map(c => c.codePointAt(0).toString(16)).join("_");
   }
 
   function deserializeProfileFromCloud(raw, fallbackId) {
     if (!raw || typeof raw !== "object") return null;
     let samples = {};
     let custom = [];
-    try {
-      samples = raw.samplesByCharJson ? JSON.parse(raw.samplesByCharJson) : (raw.samplesByChar || {});
-    } catch (_) { samples = {}; }
+    if (raw.chars && typeof raw.chars === "object") {
+      for (const entry of Object.values(raw.chars)) {
+        if (!entry || typeof entry.ch !== "string") continue;
+        try {
+          const list = entry.json ? JSON.parse(entry.json) : entry.samples;
+          if (Array.isArray(list) && list.length > 0) samples[entry.ch] = list;
+        } catch (_) {}
+      }
+    } else {
+      try {
+        samples = raw.samplesByCharJson ? JSON.parse(raw.samplesByCharJson) : (raw.samplesByChar || {});
+      } catch (_) { samples = {}; }
+    }
     try {
       custom = raw.customCharactersJson ? JSON.parse(raw.customCharactersJson) : (raw.customCharacters || []);
     } catch (_) { custom = []; }
@@ -2079,11 +2082,49 @@ English: The quick brown fox jumps over the lazy dog.
     };
   }
 
-  function cloudSaveProfile(profile) {
+  async function cloudSaveProfile(profile) {
     if (!firebaseDb || !currentUser || !profile?.id) return;
-    firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/profiles/${profile.id}`)
-      .set(serializeProfileForCloud(profile))
-      .catch(err => console.warn("[Laimue Cloud] Save profile failed:", err));
+    const baseRef = firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/profiles/${profile.id}`);
+    try {
+      await baseRef.update({
+        id: profile.id,
+        name: profile.name || "ลายมือของฉัน",
+        createdAt: profile.createdAt || Date.now(),
+        updatedAt: profile.updatedAt || Date.now(),
+        customCharactersJson: JSON.stringify(profile.customCharacters || []),
+        samplesByCharJson: null
+      });
+      const entries = Object.entries(profile.samplesByChar || {});
+      let batch = {};
+      let batchBytes = 0;
+      for (const [ch, list] of entries) {
+        const key = encodeCharKey(ch);
+        const val = Array.isArray(list) && list.length > 0 ? { ch, json: JSON.stringify(list) } : null;
+        const size = val ? val.json.length : 16;
+        if (batchBytes > 0 && batchBytes + size > 1500000) {
+          await baseRef.child("chars").update(batch);
+          batch = {};
+          batchBytes = 0;
+        }
+        batch[key] = val;
+        batchBytes += size;
+      }
+      if (Object.keys(batch).length > 0) {
+        await baseRef.child("chars").update(batch);
+      }
+    } catch (err) {
+      console.warn("[Laimue Cloud] Save profile failed:", err);
+    }
+  }
+
+  function cloudSaveChar(profile, ch) {
+    if (!firebaseDb || !currentUser || !profile?.id || !ch) return;
+    const baseRef = firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/profiles/${profile.id}`);
+    const list = profile.samplesByChar?.[ch];
+    const key = encodeCharKey(ch);
+    const val = Array.isArray(list) && list.length > 0 ? { ch, json: JSON.stringify(list) } : null;
+    baseRef.child("updatedAt").set(profile.updatedAt || Date.now()).catch(() => {});
+    baseRef.child("chars").child(key).set(val).catch(err => console.warn("[Laimue Cloud] Save char failed:", err));
   }
 
   function cloudDeleteProfile(profileId) {
@@ -2195,8 +2236,11 @@ English: The quick brown fox jumps over the lazy dog.
     } catch (_) {}
   }
 
-  async function dbSaveProfile(profile, syncCloud = true) {
-    if (syncCloud) cloudSaveProfile(profile);
+  async function dbSaveProfile(profile, syncCloud = true, singleChar = null) {
+    if (syncCloud) {
+      if (singleChar) cloudSaveChar(profile, singleChar);
+      else await cloudSaveProfile(profile);
+    }
     try {
       const db = await openDb();
       await new Promise((res, rej) => {
@@ -3063,7 +3107,7 @@ English: The quick brown fox jumps over the lazy dog.
     };
     p.samplesByChar[state.selectedChar] = [...list, smp];
     p.updatedAt = Date.now();
-    dbSaveProfile(p);
+    dbSaveProfile(p, true, state.selectedChar);
     playUiSound("complete");
     if (state.autoClear) state.currentStrokes = [];
     const newCount = p.samplesByChar[state.selectedChar].length;
@@ -3407,7 +3451,7 @@ English: The quick brown fox jumps over the lazy dog.
         const p = getActiveProfile();
         delete p.samplesByChar[curCharObj.char];
         p.updatedAt = Date.now();
-        dbSaveProfile(p);
+        dbSaveProfile(p, true, curCharObj.char);
         playUiSound("delete");
         showToast(`ล้างตัวอย่างตัว "${curCharObj.char}" แล้ว`, "delete");
         renderStudio();
@@ -3417,7 +3461,7 @@ English: The quick brown fox jumps over the lazy dog.
       const p = getActiveProfile();
       p.samplesByChar[curCharObj.char] = (p.samplesByChar[curCharObj.char] || []).filter(s => s.id !== btn.dataset.delId);
       p.updatedAt = Date.now();
-      dbSaveProfile(p);
+      dbSaveProfile(p, true, curCharObj.char);
       playUiSound("delete");
       renderStudio();
     }));
