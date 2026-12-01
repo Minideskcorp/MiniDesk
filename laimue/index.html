@@ -2774,18 +2774,20 @@
       const blockMaxLineW = Math.max(100, maxLineW - indentPx);
       const blockAlign = ["left", "center", "right"].includes(blk.align) ? blk.align : settings.textAlign;
 
-      const wordClusters = [];
+      const rawClusters = [];
       const segments = Array.isArray(blk.segments) && blk.segments.length > 0 ? blk.segments : [{ text: "", color: null, scale: 1 }];
       let blockMaxScale = 1;
 
-      for (const seg of segments) {
+      for (let si = 0; si < segments.length; si++) {
+        const seg = segments[si];
         const segText = String(seg.text || "");
         const segColor = typeof seg.color === "string" && /^#[0-9a-fA-F]{6}$/.test(seg.color) ? seg.color : null;
         const segScale = Math.max(0.85, Math.min(1.35, Number(seg.scale) || 1));
         if (segScale > blockMaxScale) blockMaxScale = segScale;
 
         const segs = segmentWords(segText);
-        for (const wordStr of segs) {
+        for (let wi = 0; wi < segs.length; wi++) {
+          const wordStr = segs[wi];
           const chars = Array.from(wordStr);
           const clusters = [];
           let cur = null;
@@ -2806,12 +2808,50 @@
             else { if (cur) clusters.push(cur); cur = { isSpace: false, scaleMult: segScale, tokens: [tk] }; }
           }
           if (cur) clusters.push(cur);
-          wordClusters.push({
+          rawClusters.push({
+            raw: wordStr,
+            segIdx: si,
             clusters,
             width: clusters.reduce((s, c) => s + clusterWidth(c), 0),
             isWhitespace: clusters.every(c => c.isSpace)
           });
         }
+      }
+
+      // Smart phrase & punctuation gluing so words/numbers/brackets never break awkwardly
+      const wordClusters = [];
+      const noBreakTailRe = /^[)\]}”’"'.,:;!?%฿°ๆฯ/]+$/;
+      const noBreakHeadRe = /^[(\[{“‘"'\-•*]+$/;
+      const listPrefixRe = /^(\d+[.)]|[•\-*])$/;
+      const unitLeadRe = /^(ข้อ|หน้า|บทที่|ตอนที่|พ\.ศ\.|ค\.ศ\.|ม\.|ต\.|อ\.|จ\.|เวลา|วันที่|เดือน|ปี)$/;
+      const shortUnitRe = /^(%|฿|บาท|กม\.|ม\.|ซม\.|กก\.|กรัม|ลิตร|นาที|ชั่วโมง|ชม\.|วัน|เดือน|ปี|คน|อัน|ชิ้น|หน้า|ข้อ|ครั้ง|รอบ)$/;
+      const numOnlyRe = /^[\d,.\-/]+$/;
+
+      for (let i = 0; i < rawClusters.length; i++) {
+        const cur = rawClusters[i];
+        const prev = wordClusters[wordClusters.length - 1];
+        if (prev && !prev.isWhitespace && !cur.isWhitespace) {
+          const prevRaw = prev.raw.trim();
+          const curRaw = cur.raw.trim();
+          const canFit = prev.width + cur.width <= blockMaxLineW * 0.85;
+          const crossSegShort = prev.segIdx !== cur.segIdx && (prevRaw.length <= 2 || curRaw.length <= 2 || (/^[A-Za-z0-9]+$/.test(prevRaw) && /^[A-Za-z0-9]+$/.test(curRaw)));
+          const shouldGlue = canFit && (
+            noBreakTailRe.test(curRaw) ||
+            noBreakHeadRe.test(prevRaw) ||
+            listPrefixRe.test(prevRaw) ||
+            (numOnlyRe.test(prevRaw) && (shortUnitRe.test(curRaw) || numOnlyRe.test(curRaw))) ||
+            (unitLeadRe.test(prevRaw) && numOnlyRe.test(curRaw)) ||
+            crossSegShort
+          );
+          if (shouldGlue) {
+            prev.raw += cur.raw;
+            prev.clusters.push(...cur.clusters);
+            prev.width += cur.width;
+            prev.segIdx = cur.segIdx;
+            continue;
+          }
+        }
+        wordClusters.push(cur);
       }
 
       const rows = [[]];
@@ -4190,12 +4230,24 @@
       }
     }, 180);
 
-    const prompt = `คุณเป็นผู้ช่วยจัดระเบียบข้อความสำหรับเขียนลงกระดาษ A4 ด้วยลายมือ
+    const estLineChars = Math.max(12, Math.round((PAGE_WIDTH - 148) / (state.settings.fontSize * 0.56)));
+    const estPageLines = Math.max(5, Math.floor((PAGE_HEIGHT - 112) / (state.settings.fontSize * state.settings.lineHeight)));
+
+    const prompt = `คุณเป็นผู้ช่วยจัดระเบียบข้อความระดับมืออาชีพสำหรับเขียนลงกระดาษ A4 ด้วยลายมือ
+บริบทขนาดกระดาษและตัวอักษรปัจจุบัน:
+- ขนาดตัวอักษร: ${state.settings.fontSize}px (บรรทัดละประมาณ ${estLineChars} ตัวอักษร, หน้า A4 ละประมาณ ${estPageLines} บรรทัด)
+- ปรับการจัดย่อหน้า หัวข้อ และความยาวบล็อกให้สมดุลกับขนาดตัวอักษรนี้
+
 กฎเหล็ก (ห้ามฝ่าฝืน):
 1. ห้ามตัดทอน ห้ามย่อความ ห้ามสรุป และห้ามลบคำ ตัวเลข หรือประโยคใดๆ ออกจากต้นฉบับแม้แต่ตัวเดียว ต้องคงข้อความต้นฉบับไว้ครบถ้วน 100%
-2. จัดระเบียบโครงสร้างโดยแยกเป็นบล็อก: หัวข้อใหญ่ (title), หัวข้อย่อย (heading), รายการ (bullet), และเนื้อหา (body)
-3. วิเคราะห์การขึ้นหน้าใหม่สำหรับกระดาษ A4: กำหนด "pageBreakBefore": true เฉพาะเมื่อขึ้นบท/หัวข้อใหญ่ใหม่ที่ควรเริ่มหน้าใหม่ให้สวยงาม (อย่าตัดหน้ามั่วกลางประโยค) และกำหนด "keepWithNext": true ให้หัวข้อทุกชนิด
-4. ใส่สีหมึก (hex color) เฉพาะหัวข้อ คำสำคัญ ตัวเลข/วันที่ หรือจุดเน้นตามความเหมาะสม (เช่น #1E3A8A น้ำเงินเข้ม, #B91C1C แดงเข้ม, #0F766E เขียวหัวเป็ด, #6D28D9 ม่วงเข้ม, #B45309 น้ำตาลทอง) ส่วนเนื้อหาทั่วไปให้ color เป็น null
+2. จัดระเบียบโครงสร้างและจังหวะบรรทัดให้ลื่นไหล: แยกเป็นหัวข้อใหญ่ (title), หัวข้อย่อย (heading), รายการ (bullet), และเนื้อหา (body) อย่าแบ่ง segment ย่อยกลางคำเดียวกัน
+3. วิเคราะห์การขึ้นหน้าใหม่สำหรับกระดาษ A4: กำหนด "pageBreakBefore": true เมื่อขึ้นบท/หัวข้อใหญ่ใหม่ที่ควรเริ่มหน้าใหม่ให้สวยงาม (อย่าตัดหน้ามั่วกลางประโยค) และกำหนด "keepWithNext": true ให้หัวข้อทุกชนิด
+4. ใส่สีหมึก (hex color) ในจุดสำคัญให้ชัดเจนและหลากหลายมากขึ้นตามความเหมาะสม:
+   - หัวข้อใหญ่/หัวข้อย่อย: #1E3A8A (น้ำเงินเข้ม) หรือ #0369A1 (ฟ้าน้ำทะเล)
+   - คำเตือน ข้อควรระวัง จุดวิกฤต คำสำคัญมาก: #B91C1C (แดงเข้ม)
+   - ตัวเลข เปอร์เซ็นต์ ราคา วันที่ เวลา สถิติ: #0F766E (เขียวหัวเป็ด) หรือ #047857 (เขียวมรกต)
+   - คำศัพท์สำคัญ ชื่อเฉพาะ นิยาม ข้อสรุป: #6D28D9 (ม่วงเข้ม) หรือ #B45309 (อำพันเข้ม)
+   - คำเชื่อม/เนื้อหาปกติทั่วไป: null (ใช้สีหมึกหลักของผู้ใช้)
 5. ตอบกลับเป็น JSON เท่านั้น:
 {"blocks":[{"type":"title|heading|bullet|body","align":"left|center|right","indent":0,"spaceBefore":0,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับ","color":"#1E3A8A หรือ null","scale":1.0}]}]}
 
@@ -4438,7 +4490,10 @@ ${text}`;
         schedulePaperRedraw(90);
       };
       fontNumInp.addEventListener("input", () => applyFontNum(false));
-      fontNumInp.addEventListener("change", () => applyFontNum(true));
+      fontNumInp.addEventListener("change", () => {
+        applyFontNum(true);
+        if (state.aiAutoFormat && state.editorText.trim()) scheduleAiOrganize(500);
+      });
     }
 
     document.querySelectorAll("[data-ink]").forEach(btn => btn.addEventListener("click", () => {
