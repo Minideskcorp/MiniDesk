@@ -1634,13 +1634,7 @@
     showWatermarkGuide: true
   };
 
-  const DEFAULT_EDITOR_TEXT = `ตัวอย่างการจัดเรียงตัวอักษรและลายมือมาตรฐาน
-ก ข ค ง จ ฉ ช ซ ฌ ญ ฎ ฏ ฐ ฑ ฒ ณ ด ต ถ ท ธ น บ ป ผ ฝ พ ฟ ภ ม ย ร ล ว ศ ษ ส ห ฬ อ ฮ
-สระและวรรณยุกต์: กะ กา กิ กี กึ กือ กุ กู เก แก โก ใก ไก กำ ก่า ก้า ก๊า ก๋า กั์
-The quick brown fox jumps over the lazy dog.
-ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz
-๐ ๑ ๒ ๓ ๔ ๕ ๖ ๗ ๘ ๙ | 0 1 2 3 4 5 6 7 8 9
-+ - × ÷ = ( ) [ ] { } . , : ; ! ? @ # % & /`;
+  const DEFAULT_EDITOR_TEXT = "";
 
   const CATEGORIES = [
     { id: "thai_consonants", name: "พยัญชนะไทย (ก–ฮ)", shortName: "ก–ฮ" },
@@ -1742,12 +1736,6 @@ ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz
     { name: "น้ำเงินสด", hex: "#1D4ED8" },
     { name: "แดงตรวจงาน", hex: "#B91C1C" },
     { name: "เทาดินสอ", hex: "#4B5563" }
-  ];
-
-  const PRESET_TEXTS = [
-    { label: "มาตรฐาน (ไทย-อังกฤษ)", text: "ตัวอย่างข้อความมาตรฐานสำหรับทดสอบลายมือ\nการเว้นวรรค สระ และวรรณยุกต์ในภาษาไทย\nThe quick brown fox jumps over the lazy dog.\n0 1 2 3 4 5 6 7 8 9 | ๐ ๑ ๒ ๓ ๔ ๕ ๖ ๗ ๘ ๙" },
-    { label: "ตัวเลขและสัญลักษณ์", text: "0 1 2 3 4 5 6 7 8 9 | ๐ ๑ ๒ ๓ ๔ ๕ ๖ ๗ ๘ ๙\n+ - × ÷ = ≠ ≈ < > ≤ ≥ ± %\n( ) [ ] { } . , : ; ! ? ' \" @ # $ & /" },
-    { label: "ทดสอบซ้ำอักษร", text: "กกกกกก ขขขขขข คคคคคค\nาาาาา ิิิิิ ้้้้้\nAAAAA aaaaa 11111 +++++" }
   ];
 
   // ========================================================
@@ -3358,15 +3346,6 @@ ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz
                     `;
                   }).join("")}
                 </div>
-                ${samples.length > 0 ? `
-                  <div style="margin-top: 6px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline);">
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 11.5px;">
-                      <span style="font-weight: 600; color: var(--body-secondary);">จำลองการสุ่มเวลาพิมพ์ติดกัน:</span>
-                      <button type="button" id="shufflePreviewBtn" style="background: none; border: none; padding: 0; color: var(--primary); font-weight: 600; font-size: 11.5px; cursor: pointer;">สุ่มดูอีก</button>
-                    </div>
-                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; background: var(--surface); border: 1px solid var(--border-hairline); border-radius: 6px; padding: 4px 8px; overflow-x: auto;" id="previewStrip"></div>
-                  </div>
-                ` : ""}
               </div>
             </div>
           </div>
@@ -3384,19 +3363,6 @@ ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz
       const s = samples[parseInt(cv.dataset.idx, 10)];
       if (s) renderSampleThumb(cv, s, 56, state.settings.inkColor, state.settings.penStyle);
     });
-    const strip = document.getElementById("previewStrip");
-    if (strip && samples.length > 0) {
-      let lastId = "";
-      for (let i = 0; i < 8; i++) {
-        const pool = samples.length > 1 ? samples.filter(s => s.id !== lastId) : samples;
-        const pick = pool[Math.abs((state.previewSeed * 17 + i * 31 + curCharObj.char.charCodeAt(0)) % pool.length)];
-        lastId = pick.id;
-        const cv = document.createElement("canvas");
-        cv.width = 38; cv.height = 38;
-        strip.appendChild(cv);
-        renderSampleThumb(cv, pick, 38, state.settings.inkColor, state.settings.penStyle);
-      }
-    }
 
     bindStudioEvents(curCharObj);
     drawStudioPad();
@@ -3588,9 +3554,6 @@ ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz
               <svg class="icon" viewBox="0 0 24 24"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/></svg>
               สุ่มลายมือใหม่ทั้งหมด
             </button>
-            <div style="display: flex; gap: 6px; flex-wrap: wrap; padding-left: 6px; border-left: 1px solid var(--border-hairline);">
-              ${PRESET_TEXTS.map((pr, idx) => `<button type="button" class="btn btn-secondary btn-sm" data-preset="${idx}">${pr.label}</button>`).join("")}
-            </div>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--body-secondary); cursor: pointer;">
@@ -3780,11 +3743,6 @@ ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz
     };
     document.getElementById("reshuffleBtn")?.addEventListener("click", doReshuffle);
     document.getElementById("reshuffleBottomBtn")?.addEventListener("click", doReshuffle);
-    document.querySelectorAll("[data-preset]").forEach(btn => btn.addEventListener("click", () => {
-      state.editorText = PRESET_TEXTS[parseInt(btn.dataset.preset, 10)].text;
-      scheduleMetaSave();
-      renderWriter();
-    }));
     document.getElementById("includePaperChk")?.addEventListener("change", e => { state.includePaperExport = e.target.checked; });
     document.getElementById("exportPngBtn")?.addEventListener("click", exportPng);
     document.getElementById("exportSvgBtn")?.addEventListener("click", exportSvg);
