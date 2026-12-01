@@ -1046,6 +1046,40 @@
     }
     .range-head span:first-child { color: var(--body-secondary); font-weight: 500; }
     .range-head span:last-child { font-family: var(--font-mono); font-weight: 600; color: var(--ink-strong); }
+    input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 17px;
+      height: 17px;
+      margin: 0;
+      border: 1.5px solid rgba(0, 0, 0, 0.28);
+      border-radius: 5px;
+      background-color: var(--surface);
+      cursor: pointer;
+      position: relative;
+      flex: none;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    input[type="checkbox"]:checked {
+      background-color: var(--primary);
+      border-color: var(--primary);
+    }
+    input[type="checkbox"]:checked::after {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 2px;
+      width: 4px;
+      height: 8px;
+      border: solid #FFFFFF;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+    input[type="checkbox"]:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
     input[type="range"] {
       -webkit-appearance: none;
       appearance: none;
@@ -2612,6 +2646,70 @@ English: The quick brown fox jumps over the lazy dog.
     showToast("ดาวน์โหลด SVG เรียบร้อยแล้ว");
   }
 
+  function exportPdf() {
+    if (!state.lastLayout) return;
+    const wPx = PAGE_WIDTH * 2;
+    const hPx = Math.round(state.lastLayout.totalHeight * 2);
+    const c = document.createElement("canvas");
+    c.width = wPx;
+    c.height = hPx;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, wPx, hPx);
+    ctx.scale(2, 2);
+    renderPageToCanvas(ctx, PAGE_WIDTH, state.lastLayout.totalHeight, state.lastLayout, state.settings, state.includePaperExport);
+
+    const dataUrl = c.toDataURL("image/jpeg", 0.94);
+    const binStr = atob(dataUrl.split(",")[1]);
+    const imgBytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) imgBytes[i] = binStr.charCodeAt(i);
+
+    // A4 page in PDF points (595.28 x 841.89)
+    const pageW = 595.28, pageH = 841.89;
+    const scale = Math.min(pageW / wPx, pageH / hPx);
+    const drawW = (wPx * scale).toFixed(2);
+    const drawH = (hPx * scale).toFixed(2);
+    const drawX = ((pageW - wPx * scale) * 0.5).toFixed(2);
+    const drawY = (pageH - hPx * scale).toFixed(2);
+
+    const enc = new TextEncoder();
+    const parts = [];
+    const offsets = [0];
+    let pos = 0;
+    const pushStr = s => { const b = enc.encode(s); parts.push(b); pos += b.length; };
+    const pushBytes = b => { parts.push(b); pos += b.length; };
+    const startObj = id => { offsets[id] = pos; pushStr(`${id} 0 obj\n`); };
+
+    pushStr("%PDF-1.4\n");
+    startObj(1); pushStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    startObj(2); pushStr("<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    startObj(3); pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`);
+    startObj(4);
+    pushStr(`<< /Type /XObject /Subtype /Image /Width ${wPx} /Height ${hPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
+    pushBytes(imgBytes);
+    pushStr("\nendstream\nendobj\n");
+
+    const contentStream = `q ${drawW} 0 0 ${drawH} ${drawX} ${drawY} cm /Im0 Do Q`;
+    startObj(5);
+    pushStr(`<< /Length ${contentStream.length} >>\nstream\n${contentStream}\nendstream\nendobj\n`);
+
+    const xrefPos = pos;
+    pushStr(`xref\n0 6\n0000000000 65535 f \n`);
+    for (let i = 1; i <= 5; i++) pushStr(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
+    pushStr(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+
+    const blob = new Blob(parts, { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `laimue-${new Date().toISOString().slice(0, 10)}.pdf`;
+    a.click();
+    URL.revokeObjectURL(url);
+    playUiSound("complete");
+    showToast("ดาวน์โหลด PDF เรียบร้อยแล้ว", "success");
+  }
+
   // ========================================================
   // STUDIO DRAWING PAD LOGIC
   // ========================================================
@@ -3226,7 +3324,7 @@ English: The quick brown fox jumps over the lazy dog.
             </label>
             <button type="button" class="btn btn-secondary btn-sm" id="exportPngBtn">PNG</button>
             <button type="button" class="btn btn-secondary btn-sm" id="exportSvgBtn">SVG</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="printBtn">พิมพ์ / PDF</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="printBtn">PDF</button>
             <button type="button" class="btn btn-sm ${state.showControls ? "btn-dark" : "btn-secondary"}" id="toggleControlsBtn">ปรับแต่ง</button>
           </div>
         </div>
@@ -3417,7 +3515,7 @@ English: The quick brown fox jumps over the lazy dog.
     document.getElementById("includePaperChk")?.addEventListener("change", e => { state.includePaperExport = e.target.checked; });
     document.getElementById("exportPngBtn")?.addEventListener("click", exportPng);
     document.getElementById("exportSvgBtn")?.addEventListener("click", exportSvg);
-    document.getElementById("printBtn")?.addEventListener("click", () => window.print());
+    document.getElementById("printBtn")?.addEventListener("click", exportPdf);
     document.getElementById("toggleControlsBtn")?.addEventListener("click", () => { state.showControls = !state.showControls; renderWriter(); });
 
     document.getElementById("writerTextarea")?.addEventListener("input", e => {
