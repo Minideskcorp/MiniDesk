@@ -1346,7 +1346,6 @@
         </span>
         <span class="brand-text-group">
           <span class="brand">Laimue</span>
-          <span class="brand-family">by Minidesk</span>
         </span>
       </a>
 
@@ -1379,11 +1378,9 @@
   </nav>
 
   <!-- Hero -->
-  <header class="hero">
+  <header class="hero" style="padding: 14px 0 12px;">
     <div class="container">
-      <p class="hero-eyebrow">MINIDESK CREATIVE SUITE</p>
-      <h1>Laimue Studio</h1>
-      <p class="hero-subtitle">บันทึกลายมือสูงสุด 20 แบบต่อตัวอักษร พร้อมจัดเรียงเสมือนเขียนจริง</p>
+      <h1>Laimue</h1>
     </div>
   </header>
 
@@ -1395,7 +1392,7 @@
   </main>
 
   <footer class="footer">
-    <div class="container">Laimue Studio · Minidesk</div>
+    <div class="container">Laimue · Minidesk</div>
   </footer>
 
   <!-- Custom Character Modal -->
@@ -1462,16 +1459,16 @@
   <div class="modal-wrap" id="helpModal" role="dialog" aria-modal="true">
     <div class="modal">
       <div class="modal-head">
-        <h3>วิธีใช้งาน Laimue Studio</h3>
+        <h3>วิธีใช้งาน</h3>
         <button type="button" class="icon-btn" onclick="closeModal('helpModal')" aria-label="ปิด">
           <svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
-      <div class="modal-body" style="display: flex; flex-direction: column; gap: 12px; font-size: 13.5px; color: var(--ink-body); line-height: 1.6;">
-        <p style="margin: 0;"><strong>1. บันทึกลายมือ:</strong> เลือกตัวอักษรจากคลังด้านซ้ายหรือกด <em>+ เพิ่มช่อง</em> เพื่อเพิ่มสัญลักษณ์ที่ต้องการ (สูงสุด 20 แบบต่อตัว)</p>
-        <p style="margin: 0;"><strong>2. คีย์ลัด:</strong> กด <strong>Space</strong> หรือ <strong>Enter</strong> เพื่อบันทึก, <strong>Ctrl+Z</strong> ย้อนเส้น, <strong>Esc</strong> ล้างกระดาน</p>
-        <p style="margin: 0;"><strong>3. พิมพ์เอกสาร:</strong> สลับไปยังแท็บ <strong>พิมพ์เป็นลายมือ</strong> เพื่อจัดเรียงข้อความ ปรับสไตล์ปากกา กระดาษ และคลิกตัวอักษรบนหน้ากระดาษเพื่อสลับรูปแบบ</p>
-        <p style="margin: 0;"><strong>4. สำรองข้อมูล & ส่งออก:</strong> บันทึกอัตโนมัติในเครื่อง พร้อมส่งออกเป็นไฟล์ JSON, PNG, SVG และ PDF</p>
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; color: var(--ink-body); line-height: 1.55;">
+        <p style="margin: 0;">1. บันทึกลายมือ: เลือกตัวอักษรและเขียนเก็บสูงสุด 20 แบบต่อตัว</p>
+        <p style="margin: 0;">2. คีย์ลัด: <strong>Space</strong> / <strong>Enter</strong> บันทึก · <strong>Ctrl+Z</strong> ย้อนเส้น · <strong>Esc</strong> ล้าง</p>
+        <p style="margin: 0;">3. พิมพ์เอกสาร: พิมพ์ข้อความและคลิกตัวอักษรบนกระดาษเพื่อสลับแบบ</p>
+        <p style="margin: 0;">4. ส่งออก: รองรับ JSON, PNG, SVG และ PDF</p>
       </div>
     </div>
   </div>
@@ -2944,7 +2941,7 @@ English: The quick brown fox jumps over the lazy dog.
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
               <div>
                 <h2 class="card-title">คลังตัวอักษร</h2>
-                <p class="card-subtitle">บันทึกแล้ว <strong style="color: var(--primary);">${charsWithAny}</strong>/${allChars.length} · ครบ 20 แบบ <strong style="color: var(--success);">${charsComplete}</strong> ตัว · รวม ${totalSamples} แบบ</p>
+                <p class="card-subtitle"><strong style="color: var(--primary);">${charsWithAny}</strong>/${allChars.length} ตัว · ครบ 20: <strong style="color: var(--success);">${charsComplete}</strong> · ${totalSamples} แบบ</p>
               </div>
               <button type="button" class="btn btn-dark btn-sm" onclick="openCustomCharModal()">+ เพิ่มช่อง</button>
             </div>
@@ -3002,9 +2999,8 @@ English: The quick brown fox jumps over the lazy dog.
                   <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     <h2 style="margin: 0; font-size: 18px; font-weight: 700; color: var(--ink-strong);">${esc(curCharObj.label)}</h2>
                     <span class="role-pill">${ROLE_BADGE_TEXT[curCharObj.role] || ROLE_BADGE_TEXT.base}</span>
-                    ${curCharObj.isCustom ? `<button type="button" id="delCustomCharBtn" style="background: none; border: none; padding: 0; font-size: 12px; color: var(--accent-red); cursor: pointer;">ลบช่องนี้</button>` : ""}
+                    ${curCharObj.isCustom ? `<button type="button" id="delCustomCharBtn" style="background: none; border: none; padding: 0; font-size: 12px; color: var(--accent-red); cursor: pointer;">ลบช่อง</button>` : ""}
                   </div>
-                  <p style="margin: 3px 0 0; font-size: 12px; color: var(--body-secondary);">${esc(curCharObj.hint || "เขียนให้มีความแตกต่างเล็กน้อยในแต่ละครั้ง")}</p>
                 </div>
               </div>
               <div style="display: flex; align-items: center; gap: 6px;">
@@ -3030,9 +3026,8 @@ English: The quick brown fox jumps over the lazy dog.
 
                 <div class="pad-frame" id="padFrame" style="width: min(100%, ${state.padSize}px); aspect-ratio: 1 / 1;">
                   <canvas class="pad-canvas" id="studioPadCanvas"></canvas>
-                  <div class="pad-hint-pill" id="padHintPill">เขียนในกรอบ</div>
                   <div id="padResizeBadge" class="font-mono-code" style="display: none; pointer-events: none; position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.82); color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 6px;">${state.padSize} × ${state.padSize} px</div>
-                  ${samples.length >= MAX_SAMPLES ? `<div class="pad-complete-pill">ครบ ${MAX_SAMPLES} ครั้งแล้ว</div>` : ""}
+                  ${samples.length >= MAX_SAMPLES ? `<div class="pad-complete-pill">ครบ ${MAX_SAMPLES}</div>` : ""}
                   <button type="button" class="pad-resize-handle" id="padResizeHandle" title="ลากมุมเพื่อปรับขนาด">
                     <svg width="12" height="12" viewBox="0 0 12 12"><path d="M11 3 L3 11 M11 7 L7 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
                   </button>
@@ -3344,7 +3339,6 @@ English: The quick brown fox jumps over the lazy dog.
                 <span class="font-mono-code" id="writerStatsText" style="font-size: 11px; color: var(--muted);">${charCount} ตัวอักษร · ${layout.lineCount} บรรทัด</span>
               </div>
               <textarea id="writerTextarea" class="field-textarea" placeholder="พิมพ์ข้อความ...">${esc(state.editorText)}</textarea>
-              <p style="margin: 8px 0 0; font-size: 11.5px; color: var(--body-secondary);">คลิกที่ตัวอักษรบนหน้ากระดาษเพื่อสลับรูปแบบลายมือ</p>
             </div>
           </div>
 
@@ -3478,8 +3472,7 @@ English: The quick brown fox jumps over the lazy dog.
     box.innerHTML = `
       <div class="card" style="background-color: var(--accent-amber-tint); border-color: rgba(232, 157, 1, 0.35);">
         <div class="card-body" style="padding: 14px 16px;">
-          <div style="font-size: 12.5px; font-weight: 700; color: #78350F;">ตัวอักษรที่ยังไม่มีลายมือ (${missing.length})</div>
-          <div style="font-size: 11.5px; color: #92400E; margin-top: 2px;">เลือกเพื่อบันทึกทันที:</div>
+          <div style="font-size: 12.5px; font-weight: 700; color: #78350F;">ยังไม่มีลายมือ (${missing.length})</div>
           <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
             ${missing.map(ch => `<button type="button" class="btn btn-secondary btn-sm" data-jump-char="${esc(ch)}">${esc(ch)}</button>`).join("")}
           </div>
@@ -3767,8 +3760,7 @@ English: The quick brown fox jumps over the lazy dog.
     if (!body) return;
     body.innerHTML = `
       <div style="padding: 14px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline);">
-        <div style="font-size: 12.5px; font-weight: 700; color: var(--ink-strong);">สำรองข้อมูลลายมือไว้ในเครื่อง (JSON)</div>
-        <p style="margin: 4px 0 10px; font-size: 11.5px; color: var(--body-secondary);">ข้อมูลทั้งหมดบันทึกอัตโนมัติในเบราว์เซอร์ (IndexedDB) แนะนำให้ส่งออกไฟล์สำรองเก็บไว้</p>
+        <div style="font-size: 12.5px; font-weight: 700; color: var(--ink-strong); margin-bottom: 10px;">สำรองข้อมูล (JSON)</div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
           <button type="button" class="btn btn-dark btn-sm" id="exportProfileJsonBtn">ส่งออก "${esc(active.name)}"</button>
           <button type="button" class="btn btn-secondary btn-sm" id="importProfileJsonBtn">นำเข้าจากไฟล์ JSON</button>
