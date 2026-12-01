@@ -1772,32 +1772,9 @@
     includePaperExport: true,
     showControls: true,
     lastLayout: null,
-
-    // AI Organize state (manual trigger)
-    aiLayoutData: null,
-    aiLayoutSourceText: "",
-    aiProcessing: false,
-    aiProgress: 0,
-    aiStatusText: ""
+    previewSelStart: null,
+    previewSelEnd: null
   };
-
-  const GEMINI_KEY_STORAGE = "laimue_gemini_api_key";
-  const GEMINI_ENDPOINTS = [
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent"
-  ];
-  function getGeminiApiKey() {
-    if (state.settings?.geminiApiKey) return state.settings.geminiApiKey.trim();
-    try { return (localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim(); } catch (_) { return ""; }
-  }
-  function setGeminiApiKey(key) {
-    const clean = (key || "").trim();
-    state.settings.geminiApiKey = clean;
-    try {
-      if (clean) localStorage.setItem(GEMINI_KEY_STORAGE, clean);
-      else localStorage.removeItem(GEMINI_KEY_STORAGE);
-    } catch (_) {}
-    scheduleMetaSave();
-  }
 
   function loadPadSize() {
     try {
@@ -2718,73 +2695,42 @@
     return fontSize * 0.44;
   }
 
-  function aiBlocksToPlainText(blocks) {
-    if (!Array.isArray(blocks) || blocks.length === 0) return "";
-    return blocks.map(b => (b.segments || []).map(s => s.text || "").join("")).join("\n");
-  }
-
-  function layoutDocument(text, samplesByChar, settings, assignments, seed, aiBlocks = null) {
+  function layoutDocument(text, samplesByChar, settings, assignments, seed) {
     const paddingX = 74, paddingTop = 56, paddingBottom = 56;
     const maxContentY = PAGE_HEIGHT - paddingBottom;
     const baseScale = (settings.fontSize * 0.48) / 0.28;
     const lineStep = settings.fontSize * settings.lineHeight;
     const maxLineW = Math.max(120, PAGE_WIDTH - paddingX * 2);
+    const charColors = settings.charColors || {};
     const missingSet = new Set();
     const usedIds = new Set();
     let globalIdx = 0;
 
     const clusterWidth = cl => {
-      const sm = cl.scaleMult || 1;
-      if (cl.isSpace) return settings.fontSize * sm * settings.wordSpacing * (cl.tokens[0]?.char === "\t" ? 3 : 1);
+      if (cl.isSpace) return settings.fontSize * settings.wordSpacing * (cl.tokens[0]?.char === "\t" ? 3 : 1);
       let w = 0;
       for (const tk of cl.tokens) {
-        const tScale = baseScale * (tk.scaleMult || 1);
-        const fSize = settings.fontSize * (tk.scaleMult || 1);
         if (tk.role === "above" || tk.role === "tone" || tk.role === "below") continue;
         if (tk.role === "sara_am") {
-          w += tk.sample ? Math.max(0.18, tk.sample.bounds.maxX - GUIDE.saraAmGhostCenterX) * tScale : fallbackAdvance(tk.char, tk.role, fSize);
+          w += tk.sample ? Math.max(0.18, tk.sample.bounds.maxX - GUIDE.saraAmGhostCenterX) * baseScale : fallbackAdvance(tk.char, tk.role, settings.fontSize);
         } else if (tk.sample) {
-          w += Math.max(0.08, tk.sample.bounds.width) * tScale + settings.letterSpacing * fSize;
+          w += Math.max(0.08, tk.sample.bounds.width) * baseScale + settings.letterSpacing * settings.fontSize;
         } else {
-          w += fallbackAdvance(tk.char, tk.role, fSize) + settings.letterSpacing * fSize;
+          w += fallbackAdvance(tk.char, tk.role, settings.fontSize) + settings.letterSpacing * settings.fontSize;
         }
       }
       return w;
     };
 
-    const rawBlocks = Array.isArray(aiBlocks) && aiBlocks.length > 0
-      ? aiBlocks
-      : text.split("\n").map(line => ({
-          type: "body",
-          align: settings.textAlign,
-          indent: 0,
-          spaceBefore: 0,
-          keepWithNext: false,
-          pageBreakBefore: false,
-          segments: [{ text: line, color: null, scale: 1 }]
-        }));
-
-    // Split any segment containing "\n" into separate line blocks so newlines never render as missing glyphs
-    const blocks = [];
-    for (const blk of rawBlocks) {
-      const segs = Array.isArray(blk.segments) && blk.segments.length > 0 ? blk.segments : [{ text: "", color: null, scale: 1 }];
-      const lineGroups = [[]];
-      for (const seg of segs) {
-        const parts = String(seg.text || "").split("\n");
-        for (let pi = 0; pi < parts.length; pi++) {
-          if (pi > 0) lineGroups.push([]);
-          lineGroups[lineGroups.length - 1].push({ text: parts[pi], color: seg.color ?? null, scale: seg.scale ?? 1 });
-        }
-      }
-      lineGroups.forEach((lg, li) => {
-        blocks.push({
-          ...blk,
-          spaceBefore: li === 0 ? blk.spaceBefore : 0,
-          pageBreakBefore: li === 0 ? blk.pageBreakBefore : false,
-          segments: lg
-        });
-      });
-    }
+    const blocks = text.split("\n").map(line => ({
+      type: "body",
+      align: settings.textAlign,
+      indent: 0,
+      spaceBefore: 0,
+      keepWithNext: false,
+      pageBreakBefore: false,
+      segments: [{ text: line, color: null, scale: 1 }]
+    }));
 
     // Pass 1: Build wrapped rows per block
     const preparedBlocks = [];
@@ -2824,7 +2770,8 @@
             const aid = assignments[`${idx}:${ch}`];
             const sample = (aid ? list.find(s => s.id === aid) : undefined) || list[0] || null;
             if (sample) usedIds.add(sample.id); else missingSet.add(ch);
-            const tk = { index: idx, char: ch, role, resolvedChar, sample, color: segColor, scaleMult: segScale };
+            const tkColor = (typeof charColors[idx] === "string" && /^#[0-9a-fA-F]{6}$/.test(charColors[idx])) ? charColors[idx] : segColor;
+            const tk = { index: idx, char: ch, role, resolvedChar, sample, color: tkColor, scaleMult: segScale };
             if (isCombiningRole(role) && cur && !cur.isSpace) cur.tokens.push(tk);
             else { if (cur) clusters.push(cur); cur = { isSpace: false, scaleMult: segScale, tokens: [tk] }; }
           }
@@ -2930,7 +2877,12 @@
         if (item.align === "center") dx = Math.max(0, (item.maxW - item.lineWidth) * 0.5);
         else if (item.align === "right") dx = Math.max(0, item.maxW - item.lineWidth);
         for (const g of item.glyphs) {
-          const shifted = { ...g, pageIndex: pages.length, boxX: g.boxX + dx, pivotX: g.pivotX + dx, fallbackX: g.fallbackX + dx };
+          const charIndex = parseInt(String(g.tokenKey).split(":")[0], 10);
+          const hitW = Math.max(settings.fontSize * 0.42, g.fallbackWidth || settings.fontSize * 0.48);
+          const hitH = settings.fontSize * 1.05;
+          const hitX = g.fallbackX + dx;
+          const hitY = g.baselineY - settings.fontSize * 0.78;
+          const shifted = { ...g, charIndex, hitX, hitY, hitW, hitH, pageIndex: pages.length, boxX: g.boxX + dx, pivotX: g.pivotX + dx, fallbackX: g.fallbackX + dx };
           pageGlyphs.push(shifted);
           allGlyphs.push(shifted);
         }
@@ -3149,7 +3101,7 @@
     }
   }
 
-  function renderPageToCanvas(ctx, width, height, layout, settings, includePaper = true) {
+  function renderPageToCanvas(ctx, width, height, layout, settings, includePaper = true, showSelection = false) {
     const theme = getPaperTheme(settings.paperStyle);
     ctx.clearRect(0, 0, width, height);
     if (includePaper && settings.paperStyle !== "transparent") {
@@ -3183,6 +3135,19 @@
         }
         ctx.restore();
       }
+    }
+
+    if (showSelection && state.previewSelStart !== null && state.previewSelEnd !== null) {
+      const sMin = Math.min(state.previewSelStart, state.previewSelEnd);
+      const sMax = Math.max(state.previewSelStart, state.previewSelEnd);
+      ctx.save();
+      ctx.fillStyle = "rgba(0, 117, 222, 0.18)";
+      for (const g of layout.glyphs) {
+        if (g.charIndex >= sMin && g.charIndex <= sMax && g.hitW > 0) {
+          ctx.fillRect(g.hitX - 1, g.hitY, g.hitW + 2, g.hitH);
+        }
+      }
+      ctx.restore();
     }
 
     const baseLW = Math.max(1.2, (settings.fontSize / 42) * 2.2 * settings.strokeWidthScale);
@@ -3985,16 +3950,11 @@
   function renderWriter() {
     const root = document.getElementById("appRoot");
     const p = getActiveProfile();
-    const activeAiBlocks = (state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
-      ? state.aiLayoutData
-      : null;
-    const effectiveText = activeAiBlocks ? aiBlocksToPlainText(activeAiBlocks) : state.editorText;
-    state.assignments = buildAssignments(effectiveText, p.samplesByChar, state.assignments, state.writerSeed, false);
-    const layout = layoutDocument(effectiveText, p.samplesByChar, state.settings, state.assignments, state.writerSeed, activeAiBlocks);
+    state.assignments = buildAssignments(state.editorText, p.samplesByChar, state.assignments, state.writerSeed, false);
+    const layout = layoutDocument(state.editorText, p.samplesByChar, state.settings, state.assignments, state.writerSeed);
     state.lastLayout = layout;
     const s = state.settings;
     const charCount = Array.from(state.editorText.replace(/\s+/g, "")).length;
-    const showProgress = state.aiProcessing || state.aiProgress > 0 || Boolean(state.aiStatusText);
 
     root.innerHTML = `
       <div class="card">
@@ -4024,29 +3984,9 @@
             <div class="card-body">
               <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
                 <label for="writerTextarea" style="font-size: 13.5px; font-weight: 700; color: var(--ink-strong);">พิมพ์ข้อความที่นี่</label>
-                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                  <button type="button" class="btn btn-primary btn-sm" id="aiOrganizeBtn" ${state.aiProcessing ? "disabled" : ""} title="ให้ Gemini 3.1 Flash Lite จัดระเบียบและใส่สีหัวข้อ">
-                    ${state.aiProcessing ? "กำลังจัดระเบียบ..." : "ให้ AI จัดระเบียบ"}
-                  </button>
-                  ${activeAiBlocks ? `<button type="button" class="btn btn-secondary btn-sm" id="aiClearLayoutBtn" title="กลับไปแสดงข้อความปกติ">ใช้ข้อความเดิม</button>` : ""}
-                  <button type="button" class="btn btn-secondary btn-sm" id="aiKeyBtn" title="ตั้งค่า Gemini API Key">${getGeminiApiKey() ? "คีย์ AI" : "ใส่คีย์ AI"}</button>
-                  <span class="font-mono-code" id="writerStatsText" style="font-size: 11px; color: var(--muted);">${charCount} ตัวอักษร · ${layout.totalPages} หน้า A4</span>
-                </div>
-              </div>
-              <div id="aiKeyBar" style="display: none; gap: 8px; align-items: center; margin-bottom: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline);">
-                <input type="password" id="aiKeyInput" class="field-input font-mono-code" value="${esc(getGeminiApiKey())}" placeholder="วาง Gemini API Key..." style="flex: 1; height: 32px; font-size: 12px;">
-                <button type="button" class="btn btn-primary btn-sm" id="aiKeySaveBtn">บันทึก</button>
+                <span class="font-mono-code" id="writerStatsText" style="font-size: 11px; color: var(--muted);">${charCount} ตัวอักษร · ${layout.totalPages} หน้า A4</span>
               </div>
               <textarea id="writerTextarea" class="field-textarea" placeholder="พิมพ์ข้อความ...">${esc(state.editorText)}</textarea>
-              <div id="aiProgressWrap" style="display: ${showProgress ? "block" : "none"}; margin-top: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline);">
-                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; margin-bottom: 5px;">
-                  <span id="aiProgressLabel" style="font-weight: 600; color: var(--ink-strong);">${esc(state.aiStatusText || "พร้อมจัดระเบียบ")}</span>
-                  <span id="aiProgressPercent" class="font-mono-code" style="font-weight: 700; color: var(--primary);">${Math.round(state.aiProgress)}%</span>
-                </div>
-                <div style="width: 100%; height: 5px; border-radius: 99px; background: var(--border-hairline); overflow: hidden;">
-                  <div id="aiProgressBar" style="width: ${Math.max(0, Math.min(100, state.aiProgress))}%; height: 100%; border-radius: 99px; background: var(--primary); transition: width 0.2s ease;"></div>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -4129,7 +4069,8 @@
 
         <div>
           <div class="paper-stage">
-            <div id="writerPagesContainer" style="display: flex; flex-direction: column; gap: 18px;"></div>
+            <div id="previewSelectionBar" style="display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--primary); box-shadow: var(--shadow-sm); flex-direction: column; gap: 8px;"></div>
+            <div id="writerPagesContainer" style="display: flex; flex-direction: column; gap: 18px; user-select: none; -webkit-user-select: none;"></div>
             <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--body-secondary);">
               <span id="usedVariationsText">ใช้ลายมือ ${layout.usedVariationsCount} แบบ · ${layout.totalPages} หน้า A4</span>
               <button type="button" id="reshuffleBottomBtn" style="background: none; border: none; color: var(--primary); font-weight: 600; cursor: pointer;">สุ่มใหม่</button>
@@ -4153,214 +4094,134 @@
     `;
   }
 
-  let aiDebounceTimer = null;
-  let aiProgressTimer = null;
-  let aiAbortController = null;
+  const PREVIEW_QUICK_COLORS = ["#1B2D6B", "#111827", "#1D4ED8", "#B91C1C", "#0F766E", "#6D28D9", "#B45309", "#0369A1"];
 
-  function updateAiProgressUI(percent, label, visible = true) {
-    state.aiProgress = Math.max(0, Math.min(100, percent));
-    state.aiStatusText = label;
-    const wrap = document.getElementById("aiProgressWrap");
-    const lbl = document.getElementById("aiProgressLabel");
-    const pct = document.getElementById("aiProgressPercent");
-    const bar = document.getElementById("aiProgressBar");
-    if (wrap) wrap.style.display = visible ? "block" : "none";
-    if (lbl) lbl.textContent = label;
-    if (pct) pct.textContent = `${Math.round(state.aiProgress)}%`;
-    if (bar) bar.style.width = `${state.aiProgress}%`;
+  function applyPreviewSelectionColor(hex) {
+    if (state.previewSelStart === null || state.previewSelEnd === null) return;
+    const sMin = Math.min(state.previewSelStart, state.previewSelEnd);
+    const sMax = Math.max(state.previewSelStart, state.previewSelEnd);
+    if (!state.settings.charColors || typeof state.settings.charColors !== "object") state.settings.charColors = {};
+    for (let i = sMin; i <= sMax; i++) {
+      if (hex) state.settings.charColors[i] = hex;
+      else delete state.settings.charColors[i];
+    }
+    scheduleMetaSave();
+    drawWriterPaper();
+    renderPreviewSelectionBar();
   }
 
-  function extractAiJson(raw) {
-    if (!raw || typeof raw !== "string") return null;
-    let s = raw.trim();
-    if (s.startsWith("```")) {
-      s = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  function applyPreviewSelectionEdit(newStr) {
+    if (state.previewSelStart === null || state.previewSelEnd === null) return;
+    const sMin = Math.min(state.previewSelStart, state.previewSelEnd);
+    const sMax = Math.max(state.previewSelStart, state.previewSelEnd);
+    const chars = Array.from(state.editorText);
+    const repChars = Array.from(newStr);
+    const oldLen = sMax - sMin + 1;
+    const delta = repChars.length - oldLen;
+
+    // Shift per-character colors after the edited range
+    const oldColors = state.settings.charColors || {};
+    const nextColors = {};
+    for (const [kStr, val] of Object.entries(oldColors)) {
+      const idx = parseInt(kStr, 10);
+      if (isNaN(idx)) continue;
+      if (idx < sMin) nextColors[idx] = val;
+      else if (idx > sMax) nextColors[idx + delta] = val;
     }
-    try { return JSON.parse(s); } catch (_) {}
-    const first = s.indexOf("{");
-    const last = s.lastIndexOf("}");
-    if (first !== -1 && last > first) {
-      const sub = s.slice(first, last + 1);
-      try { return JSON.parse(sub); } catch (_) {}
-    }
-    // Recover partial blocks if output was truncated mid-JSON
-    const blocksStart = s.indexOf('"blocks"');
-    const arrStart = blocksStart !== -1 ? s.indexOf("[", blocksStart) : s.indexOf("[");
-    if (arrStart !== -1) {
-      let cut = s.length;
-      while (cut > arrStart + 2) {
-        cut = s.lastIndexOf("}", cut - 1);
-        if (cut <= arrStart) break;
-        const candidate = (blocksStart !== -1 ? `{"blocks":${s.slice(arrStart, cut + 1)}]}` : `${s.slice(arrStart, cut + 1)}]}`);
-        try { return JSON.parse(candidate); } catch (_) {}
-      }
-    }
-    return null;
+    state.settings.charColors = nextColors;
+
+    chars.splice(sMin, oldLen, ...repChars);
+    state.editorText = chars.join("");
+    const ta = document.getElementById("writerTextarea");
+    if (ta) ta.value = state.editorText;
+    state.previewSelStart = null;
+    state.previewSelEnd = null;
+    scheduleMetaSave();
+    drawWriterPaper();
+    renderMissingCharsBox();
+    renderPreviewSelectionBar();
   }
 
-  function normalizeAiBlocks(rawBlocks) {
-    if (!Array.isArray(rawBlocks) || rawBlocks.length === 0) return null;
-    const out = [];
-    for (const b of rawBlocks) {
-      if (!b || typeof b !== "object") continue;
-      const segs = Array.isArray(b.segments)
-        ? b.segments
-        : (typeof b.text === "string" ? [{ text: b.text, color: b.color || null, scale: b.scale }] : []);
-      const cleanSegs = [];
-      for (const s of segs) {
-        if (!s || typeof s.text !== "string") continue;
-        const hex = typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color.trim()) ? s.color.trim() : null;
-        const sc = Math.max(0.85, Math.min(1.35, Number(s.scale) || 1));
-        cleanSegs.push({ text: s.text, color: hex, scale: sc });
-      }
-      if (cleanSegs.length === 0) continue;
-      out.push({
-        type: b.type || "body",
-        align: ["left", "center", "right"].includes(b.align) ? b.align : "left",
-        indent: Math.min(2, Math.max(0, Number(b.indent) || 0)),
-        firstLineIndent: Boolean(b.firstLineIndent),
-        spaceBefore: Math.min(2.0, Math.max(0, Number(b.spaceBefore) || 0)),
-        keepWithNext: Boolean(b.keepWithNext || b.type === "title" || b.type === "heading" || b.type === "subheading"),
-        pageBreakBefore: Boolean(b.pageBreakBefore),
-        segments: cleanSegs
-      });
-    }
-    return out.length > 0 ? out : null;
-  }
-
-  async function runAiOrganize(text) {
-    const trimmed = (text || "").trim();
-    if (!trimmed) {
-      showToast("กรุณาพิมพ์ข้อความก่อนให้ AI จัดระเบียบ", "warning");
+  function renderPreviewSelectionBar() {
+    const bar = document.getElementById("previewSelectionBar");
+    if (!bar) return;
+    if (state.previewSelStart === null || state.previewSelEnd === null) {
+      bar.style.display = "none";
+      bar.innerHTML = "";
       return;
     }
-    const apiKey = getGeminiApiKey();
-    if (!apiKey) {
-      const bar = document.getElementById("aiKeyBar");
-      if (bar) bar.style.display = "flex";
-      document.getElementById("aiKeyInput")?.focus();
-      updateAiProgressUI(0, "กรุณาใส่ Gemini API Key ก่อนใช้งาน AI", true);
+    const sMin = Math.min(state.previewSelStart, state.previewSelEnd);
+    const sMax = Math.max(state.previewSelStart, state.previewSelEnd);
+    const chars = Array.from(state.editorText);
+    const selectedStr = chars.slice(sMin, sMax + 1).join("");
+    if (!selectedStr) {
+      bar.style.display = "none";
+      bar.innerHTML = "";
       return;
     }
+    const isSingle = sMin === sMax;
+    const curColor = state.settings.charColors?.[sMin] || state.settings.inkColor;
+    const singleGlyph = isSingle ? state.lastLayout?.glyphs?.find(g => g.charIndex === sMin) : null;
+    const singleList = singleGlyph && !singleGlyph.isMissing ? (getActiveProfile().samplesByChar[singleGlyph.resolvedChar] || []) : [];
+    const singleSampleIdx = singleGlyph?.sample ? singleList.findIndex(s => s.id === singleGlyph.sample.id) : -1;
 
-    if (aiAbortController) aiAbortController.abort();
-    clearInterval(aiProgressTimer);
-    aiAbortController = new AbortController();
-    const signal = aiAbortController.signal;
+    bar.style.display = "flex";
+    bar.innerHTML = `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+        <span style="font-size: 12px; font-weight: 700; color: var(--ink-strong);">
+          ${isSingle ? `เลือกตัว "${esc(selectedStr)}"` : `คลุมดำ ${sMax - sMin + 1} ตัวอักษร`}
+        </span>
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          ${singleGlyph?.isMissing ? `<button type="button" class="btn btn-primary btn-sm" id="previewRecordMissingBtn">บันทึกลายมือ "${esc(singleGlyph.char)}"</button>` : ""}
+          ${singleList.length > 1 ? `<button type="button" class="btn btn-secondary btn-sm" id="previewSwapVarBtn">สลับลายมือ (${singleSampleIdx + 1}/${singleList.length})</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" id="previewClearSelBtn">ปิด</button>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+        <input type="text" id="previewEditInput" class="field-input" value="${esc(selectedStr)}" placeholder="แก้ไขข้อความที่เลือก..." style="flex: 1; min-width: 140px; height: 32px; font-size: 13px;">
+        <button type="button" class="btn btn-primary btn-sm" id="previewApplyEditBtn">แก้ไข</button>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+        <span style="font-size: 11.5px; color: var(--body-secondary); font-weight: 600;">สีเฉพาะจุด:</span>
+        ${PREVIEW_QUICK_COLORS.map(hex => `<button type="button" class="ink-dot" data-sel-color="${hex}" style="width: 20px; height: 20px; background-color: ${hex};"></button>`).join("")}
+        <input type="color" id="previewCustomColorInput" value="${esc(curColor)}" title="เลือกสีเอง" style="width: 26px; height: 24px; padding: 0; border: 1px solid var(--border-hairline); border-radius: 6px; cursor: pointer; background: none;">
+        <button type="button" class="btn btn-secondary btn-sm" id="previewResetColorBtn" style="height: 24px; padding: 0 8px; font-size: 11px;">สีหลัก</button>
+      </div>
+    `;
 
-    state.aiProcessing = true;
-    const orgBtn = document.getElementById("aiOrganizeBtn");
-    if (orgBtn) { orgBtn.disabled = true; orgBtn.textContent = "กำลังจัดระเบียบ..."; }
-    updateAiProgressUI(10, "กำลังส่งข้อความให้ Gemini 3.1 Flash Lite...", true);
-
-    aiProgressTimer = setInterval(() => {
-      if (!state.aiProcessing) { clearInterval(aiProgressTimer); return; }
-      if (state.aiProgress < 86) {
-        const step = state.aiProgress < 45 ? 6 : state.aiProgress < 72 ? 3 : 1;
-        const nextPct = Math.min(86, state.aiProgress + step);
-        if (!state.aiStatusText.includes("ลองใหม่")) {
-          const msg = nextPct < 45 ? "AI กำลังวิเคราะห์การจัดหน้า..." : "AI กำลังจัดบรรทัด การเยื้อง และสีหมึก...";
-          updateAiProgressUI(nextPct, msg, true);
-        }
-      }
-    }, 200);
-
-    const estLineChars = Math.max(12, Math.round((PAGE_WIDTH - 148) / (state.settings.fontSize * 0.56)));
-    const estPageLines = Math.max(5, Math.floor((PAGE_HEIGHT - 112) / (state.settings.fontSize * state.settings.lineHeight)));
-
-    const prompt = `คุณเป็นผู้ช่วยจัดหน้าเอกสารลายมือบนกระดาษ A4
-ขนาดกระดาษปัจจุบัน: ตัวอักษร ${state.settings.fontSize}px (~${estLineChars} ตัวอักษร/บรรทัด, ~${estPageLines} บรรทัด/หน้า A4)
-
-กฎเหล็ก (ห้ามฝ่าฝืน):
-1. ห้ามดัดแปลง แก้ไข ย่อความ หรือตัดทอนข้อความต้นฉบับแม้แต่ตัวอักษรเดียว คงคำ ตัวเลข และสัญลักษณ์ทุกตัวตามต้นฉบับ 100%
-2. จัดหน้าให้โปร่ง สวยงาม อ่านง่าย ไม่ติดกันเป็นก้อน:
-   - title (align:"center", scale:1.24), heading/subheading (scale:1.14, spaceBefore:1.0), bullet (indent:1 หรือ 2, spaceBefore:0.25), body (firstLineIndent:true สำหรับย่อหน้ายาว, spaceBefore:0.45), summary (spaceBefore:0.75)
-   - ใช้ pageBreakBefore:true เฉพาะจุดขึ้นหน้า A4 ใหม่ที่เหมาะสม และ keepWithNext:true ให้หัวข้อ
-3. ใส่สีหมึก (hex) เฉพาะหัวข้อหรือจุดสำคัญจริงๆ (#1E3A8A, #6D28D9, #0F766E, #0369A1, #B45309, #B91C1C) ส่วนเนื้อหาทั่วไปใช้ null
-4. ตอบเป็น JSON เท่านั้น:
-{"blocks":[{"type":"title|heading|subheading|bullet|body|summary","align":"left|center|right","indent":0,"firstLineIndent":false,"spaceBefore":0.5,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับตรงตัว","color":"#1E3A8A หรือ null","scale":1.0}]}]}
-
-ข้อความต้นฉบับ:
-${text}`;
-
-    const bodyJson = JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.1, maxOutputTokens: 8192 }
+    bar.querySelectorAll("[data-sel-color]").forEach(btn => {
+      btn.addEventListener("click", () => applyPreviewSelectionColor(btn.dataset.selColor));
     });
-
-    const MAX_ATTEMPTS = 4;
-    const RETRY_DELAYS = [1200, 2500, 4500];
-
-    try {
-      let data = null;
-      let lastErr = null;
-      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-        const reqCtrl = new AbortController();
-        const onUserAbort = () => reqCtrl.abort();
-        signal.addEventListener("abort", onUserAbort, { once: true });
-        const timeoutId = setTimeout(() => reqCtrl.abort(), 45000);
-        try {
-          const res = await fetch(GEMINI_ENDPOINTS[0], {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-            body: bodyJson,
-            signal: reqCtrl.signal
-          });
-          clearTimeout(timeoutId);
-          signal.removeEventListener("abort", onUserAbort);
-          if (!res.ok) {
-            const err = new Error(`HTTP ${res.status}`);
-            err.status = res.status;
-            throw err;
-          }
-          data = await res.json();
-          break;
-        } catch (err) {
-          clearTimeout(timeoutId);
-          signal.removeEventListener("abort", onUserAbort);
-          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-          lastErr = err?.name === "AbortError" ? new Error("Timeout") : err;
-          const retryable = !err?.status || [429, 500, 502, 503, 504].includes(err.status) || lastErr.message === "Timeout";
-          if (retryable && attempt < MAX_ATTEMPTS) {
-            const waitMs = RETRY_DELAYS[attempt - 1] || 3000;
-            updateAiProgressUI(state.aiProgress, `เซิร์ฟเวอร์ AI หนาแน่น (${lastErr.message}) — กำลังลองใหม่ (${attempt + 1}/${MAX_ATTEMPTS})...`, true);
-            await new Promise(r => setTimeout(r, waitMs));
-            if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-            continue;
-          }
-          throw lastErr;
-        }
+    document.getElementById("previewCustomColorInput")?.addEventListener("input", e => {
+      applyPreviewSelectionColor(e.target.value.toUpperCase());
+    });
+    document.getElementById("previewResetColorBtn")?.addEventListener("click", () => applyPreviewSelectionColor(null));
+    document.getElementById("previewApplyEditBtn")?.addEventListener("click", () => {
+      const v = document.getElementById("previewEditInput")?.value ?? "";
+      applyPreviewSelectionEdit(v);
+    });
+    document.getElementById("previewEditInput")?.addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        applyPreviewSelectionEdit(e.target.value);
       }
-      if (!data) throw lastErr || new Error("เชื่อมต่อ AI ไม่สำเร็จ");
-
-      clearInterval(aiProgressTimer);
-      updateAiProgressUI(92, "กำลังพิมพ์ลงกระดาษ A4...", true);
-
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      const parsed = extractAiJson(rawText);
-      const rawBlocks = Array.isArray(parsed) ? parsed : parsed?.blocks;
-      const blocks = normalizeAiBlocks(rawBlocks);
-      if (!blocks) throw new Error("รูปแบบผลลัพธ์ AI ไม่ถูกต้อง");
-
-      if (state.editorText !== text) return;
-      state.aiLayoutData = blocks;
-      state.aiLayoutSourceText = text;
-      state.aiProcessing = false;
+    });
+    document.getElementById("previewSwapVarBtn")?.addEventListener("click", () => {
+      if (!singleGlyph || singleList.length <= 1) return;
+      const next = singleList[(singleSampleIdx + 1) % singleList.length];
+      state.assignments[singleGlyph.tokenKey] = next.id;
       drawWriterPaper();
-      renderMissingCharsBox();
-      updateAiProgressUI(100, "AI จัดระเบียบเรียบร้อย", true);
-      renderWriter();
-    } catch (err) {
-      clearInterval(aiProgressTimer);
-      if (err?.name === "AbortError") return;
-      state.aiProcessing = false;
-      console.warn("[Laimue AI] Organize failed:", err);
-      if (state.editorText === text) {
-        updateAiProgressUI(0, `AI จัดระเบียบไม่สำเร็จ (${err?.message || "เชื่อมต่อไม่ได้"})`, true);
-        const btn = document.getElementById("aiOrganizeBtn");
-        if (btn) { btn.disabled = false; btn.textContent = "ให้ AI จัดระเบียบ"; }
-      }
-    }
+      renderPreviewSelectionBar();
+    });
+    document.getElementById("previewRecordMissingBtn")?.addEventListener("click", () => {
+      if (singleGlyph) jumpToRecordChar(singleGlyph.char);
+    });
+    document.getElementById("previewClearSelBtn")?.addEventListener("click", () => {
+      state.previewSelStart = null;
+      state.previewSelEnd = null;
+      drawWriterPaper();
+      renderPreviewSelectionBar();
+    });
   }
 
   let paperRedrawTimer = null;
@@ -4379,12 +4240,8 @@ ${text}`;
 
   function drawWriterPaper() {
     const p = getActiveProfile();
-    const activeAiBlocks = (state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
-      ? state.aiLayoutData
-      : null;
-    const effectiveText = activeAiBlocks ? aiBlocksToPlainText(activeAiBlocks) : state.editorText;
-    state.assignments = buildAssignments(effectiveText, p.samplesByChar, state.assignments, state.writerSeed, false);
-    const layout = layoutDocument(effectiveText, p.samplesByChar, state.settings, state.assignments, state.writerSeed, activeAiBlocks);
+    state.assignments = buildAssignments(state.editorText, p.samplesByChar, state.assignments, state.writerSeed, false);
+    const layout = layoutDocument(state.editorText, p.samplesByChar, state.settings, state.assignments, state.writerSeed);
     state.lastLayout = layout;
 
     const container = document.getElementById("writerPagesContainer");
@@ -4419,7 +4276,7 @@ ${text}`;
           const ctx = canvas.getContext("2d");
           if (ctx) {
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, true);
+            renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, true, true);
           }
         }
       });
@@ -4465,11 +4322,7 @@ ${text}`;
   function bindWriterEvents() {
     const doReshuffle = () => {
       state.writerSeed = Math.floor(Math.random() * 1000000) + 1;
-      const activeAiBlocks = (state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
-        ? state.aiLayoutData
-        : null;
-      const effectiveText = activeAiBlocks ? aiBlocksToPlainText(activeAiBlocks) : state.editorText;
-      state.assignments = buildAssignments(effectiveText, getActiveProfile().samplesByChar, state.assignments, state.writerSeed, true);
+      state.assignments = buildAssignments(state.editorText, getActiveProfile().samplesByChar, state.assignments, state.writerSeed, true);
       drawWriterPaper();
       showToast("สุ่มลายมือใหม่ทั้งหมดแล้ว");
     };
@@ -4481,34 +4334,12 @@ ${text}`;
     document.getElementById("printBtn")?.addEventListener("click", exportPdf);
     document.getElementById("toggleControlsBtn")?.addEventListener("click", () => { state.showControls = !state.showControls; renderWriter(); });
 
-    document.getElementById("aiOrganizeBtn")?.addEventListener("click", () => {
-      runAiOrganize(state.editorText);
-    });
-    document.getElementById("aiClearLayoutBtn")?.addEventListener("click", () => {
-      if (aiAbortController) aiAbortController.abort();
-      clearInterval(aiProgressTimer);
-      state.aiProcessing = false;
-      state.aiLayoutData = null;
-      state.aiLayoutSourceText = "";
-      updateAiProgressUI(0, "", false);
-      renderWriter();
-    });
-    document.getElementById("aiKeyBtn")?.addEventListener("click", () => {
-      const bar = document.getElementById("aiKeyBar");
-      if (bar) bar.style.display = bar.style.display === "none" ? "flex" : "none";
-    });
-    document.getElementById("aiKeySaveBtn")?.addEventListener("click", () => {
-      const val = document.getElementById("aiKeyInput")?.value || "";
-      setGeminiApiKey(val);
-      renderWriter();
-      showToast(val.trim() ? "บันทึกคีย์ AI และซิงค์แล้ว" : "ล้างคีย์ AI แล้ว");
-    });
-
     document.getElementById("writerTextarea")?.addEventListener("input", e => {
       state.editorText = e.target.value;
-      if (state.aiLayoutSourceText && state.aiLayoutSourceText !== state.editorText) {
-        updateAiProgressUI(0, "", false);
-      }
+      if (!state.editorText) state.settings.charColors = {};
+      state.previewSelStart = null;
+      state.previewSelEnd = null;
+      renderPreviewSelectionBar();
       const stats = document.getElementById("writerStatsText");
       if (stats) stats.textContent = `${Array.from(state.editorText.replace(/\s+/g, "")).length} ตัวอักษร · ${state.lastLayout?.totalPages || 1} หน้า A4`;
       scheduleMetaSave();
@@ -4558,32 +4389,70 @@ ${text}`;
       schedulePaperRedraw(50);
     }));
 
-    document.getElementById("writerPagesContainer")?.addEventListener("click", e => {
-      const cv = e.target.closest("canvas[data-page-idx]");
-      if (!cv || !state.lastLayout?.pages) return;
-      const pageIdx = parseInt(cv.dataset.pageIdx, 10);
-      const pg = state.lastLayout.pages[pageIdx];
-      if (!pg) return;
-      const r = cv.getBoundingClientRect();
-      const px = ((e.clientX - r.left) / r.width) * PAGE_WIDTH;
-      const py = ((e.clientY - r.top) / r.height) * PAGE_HEIGHT;
-      let best = null, minD = Infinity;
-      for (const g of pg.glyphs) {
-        const cx = g.sample ? g.boxX + (g.sample.bounds.minX + g.sample.bounds.maxX) * 0.5 * g.scale : g.fallbackX + g.fallbackWidth * 0.5;
-        const cy = g.sample ? g.boxY + (g.sample.bounds.minY + g.sample.bounds.maxY) * 0.5 * g.scale : g.baselineY - state.settings.fontSize * 0.25;
-        const d = Math.hypot(px - cx, py - cy);
-        if (d < state.settings.fontSize * 0.6 && d < minD) { minD = d; best = g; }
-      }
-      if (!best) return;
-      if (best.isMissing) { jumpToRecordChar(best.char); return; }
-      const list = getActiveProfile().samplesByChar[best.resolvedChar] || [];
-      if (list.length <= 1) { showToast(`ตัว "${best.char}" มีลายมือ 1 แบบ — บันทึกเพิ่มเพื่อสลับสุ่มได้`); return; }
-      const idx = list.findIndex(s => s.id === best.sample?.id);
-      const next = list[(idx + 1) % list.length];
-      state.assignments[best.tokenKey] = next.id;
-      drawWriterPaper();
-      showToast(`สลับลายมือตัว "${best.char}" เป็นแบบที่ ${((idx + 1) % list.length) + 1}/${list.length}`);
-    });
+    const pagesBox = document.getElementById("writerPagesContainer");
+    if (pagesBox) {
+      let dragSelecting = false;
+      let dragAnchorIdx = null;
+      const findGlyphFromEvent = (ev, maxDist = state.settings.fontSize * 0.9) => {
+        const cv = ev.target.closest("canvas[data-page-idx]") || document.elementFromPoint(ev.clientX, ev.clientY)?.closest("canvas[data-page-idx]");
+        if (!cv || !state.lastLayout?.pages) return null;
+        const pageIdx = parseInt(cv.dataset.pageIdx, 10);
+        const pg = state.lastLayout.pages[pageIdx];
+        if (!pg) return null;
+        const r = cv.getBoundingClientRect();
+        const px = ((ev.clientX - r.left) / r.width) * PAGE_WIDTH;
+        const py = ((ev.clientY - r.top) / r.height) * PAGE_HEIGHT;
+        let best = null, minD = Infinity;
+        for (const g of pg.glyphs) {
+          const cx = g.hitX + g.hitW * 0.5;
+          const cy = g.hitY + g.hitH * 0.5;
+          const d = Math.hypot(px - cx, py - cy);
+          if (d < maxDist && d < minD) { minD = d; best = g; }
+        }
+        return best;
+      };
+
+      pagesBox.addEventListener("pointerdown", e => {
+        if (e.button !== 0) return;
+        const g = findGlyphFromEvent(e, state.settings.fontSize * 0.8);
+        if (!g) {
+          if (state.previewSelStart !== null) {
+            state.previewSelStart = null;
+            state.previewSelEnd = null;
+            drawWriterPaper();
+            renderPreviewSelectionBar();
+          }
+          return;
+        }
+        dragSelecting = true;
+        dragAnchorIdx = g.charIndex;
+        state.previewSelStart = g.charIndex;
+        state.previewSelEnd = g.charIndex;
+        drawWriterPaper();
+      });
+
+      window.addEventListener("pointermove", e => {
+        if (!dragSelecting || dragAnchorIdx === null) return;
+        const g = findGlyphFromEvent(e, state.settings.fontSize * 1.4);
+        if (!g) return;
+        const nextStart = Math.min(dragAnchorIdx, g.charIndex);
+        const nextEnd = Math.max(dragAnchorIdx, g.charIndex);
+        if (nextStart !== state.previewSelStart || nextEnd !== state.previewSelEnd) {
+          state.previewSelStart = nextStart;
+          state.previewSelEnd = nextEnd;
+          drawWriterPaper();
+        }
+      });
+
+      const finishSelect = () => {
+        if (!dragSelecting) return;
+        dragSelecting = false;
+        dragAnchorIdx = null;
+        renderPreviewSelectionBar();
+      };
+      window.addEventListener("pointerup", finishSelect);
+      window.addEventListener("pointercancel", finishSelect);
+    }
   }
 
   function hexToHsv(hex) {
