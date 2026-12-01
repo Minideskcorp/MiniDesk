@@ -199,6 +199,21 @@
       animation: fieldShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97);
     }
 
+    @keyframes caretBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    .preview-caret {
+      position: absolute;
+      width: 2px;
+      background: var(--primary);
+      border-radius: 1px;
+      pointer-events: none;
+      display: none;
+      animation: caretBlink 1s infinite;
+      z-index: 4;
+    }
+
     /* Real-time Clock Pill (Minidesk Standard) */
     .timeis-widget {
       display: inline-flex;
@@ -1773,7 +1788,8 @@
     showControls: true,
     lastLayout: null,
     previewSelStart: null,
-    previewSelEnd: null
+    previewSelEnd: null,
+    previewCaretIdx: null
   };
 
   function loadPadSize() {
@@ -2534,7 +2550,7 @@
   }
 
   function drawStrokes(ctx, strokes, opts) {
-    const { offsetX, offsetY, scale, color, baseLineWidth, penStyle, rotationRad, pivotX, pivotY } = opts;
+    const { offsetX, offsetY, scale, color, baseLineWidth, penStyle, rotationRad, pivotX, pivotY, fastMode } = opts;
     if (!strokes || strokes.length === 0) return;
     ctx.save();
     if (rotationRad && pivotX !== undefined && pivotY !== undefined) {
@@ -2556,9 +2572,9 @@
         ctx.fill();
         continue;
       }
-      if (penStyle === "ballpoint") {
+      if (fastMode || penStyle === "ballpoint") {
         ctx.beginPath();
-        ctx.lineWidth = Math.max(0.8, baseLineWidth * 0.85);
+        ctx.lineWidth = Math.max(0.8, baseLineWidth * (penStyle === "ballpoint" ? 0.85 : 0.96));
         ctx.moveTo(offsetX + st[0].x * scale, offsetY + st[0].y * scale);
         for (let i = 1; i < st.length - 1; i++) {
           const mx = (st[i].x + st[i + 1].x) * 0.5 * scale + offsetX;
@@ -3101,7 +3117,7 @@
     }
   }
 
-  function renderPageToCanvas(ctx, width, height, layout, settings, includePaper = true, showSelection = false) {
+  function renderPageToCanvas(ctx, width, height, layout, settings, includePaper = true, fastMode = false) {
     const theme = getPaperTheme(settings.paperStyle);
     ctx.clearRect(0, 0, width, height);
     if (includePaper && settings.paperStyle !== "transparent") {
@@ -3137,19 +3153,6 @@
       }
     }
 
-    if (showSelection && state.previewSelStart !== null && state.previewSelEnd !== null) {
-      const sMin = Math.min(state.previewSelStart, state.previewSelEnd);
-      const sMax = Math.max(state.previewSelStart, state.previewSelEnd);
-      ctx.save();
-      ctx.fillStyle = "rgba(0, 117, 222, 0.18)";
-      for (const g of layout.glyphs) {
-        if (g.charIndex >= sMin && g.charIndex <= sMax && g.hitW > 0) {
-          ctx.fillRect(g.hitX - 1, g.hitY, g.hitW + 2, g.hitH);
-        }
-      }
-      ctx.restore();
-    }
-
     const baseLW = Math.max(1.2, (settings.fontSize / 42) * 2.2 * settings.strokeWidthScale);
     for (const g of layout.glyphs) {
       const ink = g.color || settings.inkColor;
@@ -3158,7 +3161,8 @@
         drawStrokes(ctx, g.sample.strokes, {
           offsetX: g.boxX, offsetY: g.boxY, scale: g.scale,
           color: ink, baseLineWidth: gLW,
-          penStyle: settings.penStyle, rotationRad: g.rotationRad, pivotX: g.pivotX, pivotY: g.pivotY
+          penStyle: settings.penStyle, rotationRad: g.rotationRad, pivotX: g.pivotX, pivotY: g.pivotY,
+          fastMode
         });
       } else if (settings.fallbackMode !== "placeholder") {
         ctx.save();
@@ -4068,9 +4072,10 @@
         </div>
 
         <div>
-          <div class="paper-stage">
+          <div class="paper-stage" style="position: relative;">
+            <textarea id="previewBridgeInput" aria-label="พิมพ์บนกระดาษพรีวิว" style="position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none;"></textarea>
             <div id="previewSelectionBar" style="display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--primary); box-shadow: var(--shadow-sm); flex-direction: column; gap: 8px;"></div>
-            <div id="writerPagesContainer" style="display: flex; flex-direction: column; gap: 18px; user-select: none; -webkit-user-select: none;"></div>
+            <div id="writerPagesContainer" style="display: flex; flex-direction: column; gap: 18px; user-select: none; -webkit-user-select: none; cursor: text;"></div>
             <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--body-secondary);">
               <span id="usedVariationsText">ใช้ลายมือ ${layout.usedVariationsCount} แบบ · ${layout.totalPages} หน้า A4</span>
               <button type="button" id="reshuffleBottomBtn" style="background: none; border: none; color: var(--primary); font-weight: 600; cursor: pointer;">สุ่มใหม่</button>
@@ -4180,6 +4185,7 @@
       <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
         <input type="text" id="previewEditInput" class="field-input" value="${esc(selectedStr)}" placeholder="แก้ไขข้อความที่เลือก..." style="flex: 1; min-width: 140px; height: 32px; font-size: 13px;">
         <button type="button" class="btn btn-primary btn-sm" id="previewApplyEditBtn">แก้ไข</button>
+        <button type="button" class="btn btn-danger-ghost btn-sm" id="previewDeleteSelBtn">ลบ</button>
       </div>
       <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
         <span style="font-size: 11.5px; color: var(--body-secondary); font-weight: 600;">สีเฉพาะจุด:</span>
@@ -4200,6 +4206,9 @@
       const v = document.getElementById("previewEditInput")?.value ?? "";
       applyPreviewSelectionEdit(v);
     });
+    document.getElementById("previewDeleteSelBtn")?.addEventListener("click", () => {
+      applyPreviewSelectionEdit("");
+    });
     document.getElementById("previewEditInput")?.addEventListener("keydown", e => {
       if (e.key === "Enter") {
         e.preventDefault();
@@ -4219,8 +4228,100 @@
     document.getElementById("previewClearSelBtn")?.addEventListener("click", () => {
       state.previewSelStart = null;
       state.previewSelEnd = null;
-      drawWriterPaper();
+      renderPreviewOverlays();
       renderPreviewSelectionBar();
+    });
+  }
+
+  function codePointToUtf16(str, cpIdx) {
+    const chars = Array.from(str);
+    let u16 = 0;
+    const lim = Math.max(0, Math.min(chars.length, cpIdx));
+    for (let i = 0; i < lim; i++) u16 += chars[i].length;
+    return u16;
+  }
+
+  function utf16ToCodePoint(str, u16Idx) {
+    return Array.from(str.slice(0, Math.max(0, u16Idx))).length;
+  }
+
+  function syncBridgeInputSelection() {
+    const bridge = document.getElementById("previewBridgeInput");
+    if (!bridge) return;
+    if (bridge.value !== state.editorText) bridge.value = state.editorText;
+    if (state.previewSelStart !== null && state.previewSelEnd !== null) {
+      const sMin = Math.min(state.previewSelStart, state.previewSelEnd);
+      const sMax = Math.max(state.previewSelStart, state.previewSelEnd);
+      bridge.setSelectionRange(codePointToUtf16(state.editorText, sMin), codePointToUtf16(state.editorText, sMax + 1));
+    } else if (state.previewCaretIdx !== null) {
+      const pos = codePointToUtf16(state.editorText, state.previewCaretIdx);
+      bridge.setSelectionRange(pos, pos);
+    }
+  }
+
+  function renderPreviewOverlays() {
+    const container = document.getElementById("writerPagesContainer");
+    const pages = state.lastLayout?.pages || [];
+    if (!container) return;
+    const hasSel = state.previewSelStart !== null && state.previewSelEnd !== null;
+    const sMin = hasSel ? Math.min(state.previewSelStart, state.previewSelEnd) : -1;
+    const sMax = hasSel ? Math.max(state.previewSelStart, state.previewSelEnd) : -1;
+
+    // Determine caret position in page coordinates
+    let caretPage = -1, caretX = 74, caretY = 56;
+    const caretH = state.settings.fontSize * 0.95;
+    if (state.previewCaretIdx !== null) {
+      const allGlyphs = state.lastLayout?.glyphs || [];
+      if (allGlyphs.length === 0) {
+        caretPage = 0;
+        caretX = 74;
+        caretY = 56 + state.settings.fontSize * 0.25;
+      } else {
+        const atOrAfter = allGlyphs.find(g => g.charIndex >= state.previewCaretIdx);
+        if (atOrAfter) {
+          caretPage = atOrAfter.pageIndex;
+          caretX = atOrAfter.hitX;
+          caretY = atOrAfter.hitY;
+        } else {
+          const lastG = allGlyphs[allGlyphs.length - 1];
+          caretPage = lastG.pageIndex;
+          caretX = lastG.hitX + lastG.hitW + 2;
+          caretY = lastG.hitY;
+        }
+      }
+    }
+
+    pages.forEach((pg, idx) => {
+      const ov = container.querySelector(`canvas[data-overlay-idx="${idx}"]`);
+      if (ov) {
+        if (ov.width !== PAGE_WIDTH || ov.height !== PAGE_HEIGHT) {
+          ov.width = PAGE_WIDTH;
+          ov.height = PAGE_HEIGHT;
+        }
+        const octx = ov.getContext("2d");
+        if (octx) {
+          octx.clearRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
+          if (hasSel) {
+            octx.fillStyle = "rgba(0, 117, 222, 0.18)";
+            for (const g of pg.glyphs) {
+              if (g.charIndex >= sMin && g.charIndex <= sMax && g.hitW > 0) {
+                octx.fillRect(g.hitX - 1, g.hitY, g.hitW + 2, g.hitH);
+              }
+            }
+          }
+        }
+      }
+      const caretEl = container.querySelector(`.preview-caret[data-caret-idx="${idx}"]`);
+      if (caretEl) {
+        if (idx === caretPage && document.activeElement?.id === "previewBridgeInput") {
+          caretEl.style.display = "block";
+          caretEl.style.left = `${(caretX / PAGE_WIDTH) * 100}%`;
+          caretEl.style.top = `${(caretY / PAGE_HEIGHT) * 100}%`;
+          caretEl.style.height = `${(caretH / PAGE_HEIGHT) * 100}%`;
+        } else {
+          caretEl.style.display = "none";
+        }
+      }
     });
   }
 
@@ -4247,17 +4348,18 @@
     const container = document.getElementById("writerPagesContainer");
     if (container) {
       const pages = layout.pages || [];
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const existingSheets = container.querySelectorAll(".a4-page-wrap");
       if (existingSheets.length !== pages.length) {
         container.innerHTML = pages.map((_, idx) => `
           <div class="a4-page-wrap">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 11px; color: var(--muted); font-weight: 600;">
               <span>หน้า ${idx + 1} / ${pages.length}</span>
-              <span>A4 (210 × 297 mm)</span>
+              <span>คลิกบนกระดาษเพื่อพิมพ์ · ลากคลุมดำเพื่อแก้/เปลี่ยนสี</span>
             </div>
-            <div class="paper-sheet ${state.settings.paperStyle === "transparent" ? "is-transparent" : ""}" style="aspect-ratio: ${PAGE_WIDTH} / ${PAGE_HEIGHT};">
-              <canvas data-page-idx="${idx}" title="คลิกที่ตัวอักษรเพื่อสลับแบบลายมืออื่น" style="width: 100%; height: 100%; display: block;"></canvas>
+            <div class="paper-sheet ${state.settings.paperStyle === "transparent" ? "is-transparent" : ""}" style="position: relative; aspect-ratio: ${PAGE_WIDTH} / ${PAGE_HEIGHT};">
+              <canvas data-page-idx="${idx}" style="width: 100%; height: 100%; display: block;"></canvas>
+              <canvas data-overlay-idx="${idx}" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;"></canvas>
+              <div class="preview-caret" data-caret-idx="${idx}"></div>
             </div>
           </div>
         `).join("");
@@ -4267,19 +4369,18 @@
         if (sheet) sheet.className = `paper-sheet ${state.settings.paperStyle === "transparent" ? "is-transparent" : ""}`;
         const canvas = container.querySelector(`canvas[data-page-idx="${idx}"]`);
         if (canvas) {
-          const targetW = Math.round(PAGE_WIDTH * dpr);
-          const targetH = Math.round(PAGE_HEIGHT * dpr);
-          if (canvas.width !== targetW || canvas.height !== targetH) {
-            canvas.width = targetW;
-            canvas.height = targetH;
+          if (canvas.width !== PAGE_WIDTH || canvas.height !== PAGE_HEIGHT) {
+            canvas.width = PAGE_WIDTH;
+            canvas.height = PAGE_HEIGHT;
           }
           const ctx = canvas.getContext("2d");
           if (ctx) {
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
             renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, true, true);
           }
         }
       });
+      renderPreviewOverlays();
     }
     const stats = document.getElementById("writerStatsText");
     if (stats) stats.textContent = `${Array.from(state.editorText.replace(/\s+/g, "")).length} ตัวอักษร · ${layout.totalPages} หน้า A4`;
@@ -4389,10 +4490,59 @@
       schedulePaperRedraw(50);
     }));
 
+    const bridgeInp = document.getElementById("previewBridgeInput");
+    if (bridgeInp) {
+      bridgeInp.value = state.editorText;
+      bridgeInp.addEventListener("input", e => {
+        const prevChars = Array.from(state.editorText);
+        const nextText = e.target.value;
+        const nextChars = Array.from(nextText);
+        const nextCaret = utf16ToCodePoint(nextText, bridgeInp.selectionStart ?? nextText.length);
+        const delta = nextChars.length - prevChars.length;
+        if (delta !== 0 && state.settings.charColors) {
+          const editPos = Math.max(0, nextCaret - Math.max(0, delta));
+          const oldColors = state.settings.charColors;
+          const nextColors = {};
+          for (const [kStr, val] of Object.entries(oldColors)) {
+            const idx = parseInt(kStr, 10);
+            if (isNaN(idx)) continue;
+            if (idx < editPos) nextColors[idx] = val;
+            else if (delta > 0 && idx >= editPos) nextColors[idx + delta] = val;
+            else if (delta < 0 && idx >= editPos - delta) nextColors[idx + delta] = val;
+          }
+          state.settings.charColors = nextColors;
+        }
+        state.editorText = nextText;
+        if (!state.editorText) state.settings.charColors = {};
+        state.previewSelStart = null;
+        state.previewSelEnd = null;
+        state.previewCaretIdx = nextCaret;
+        const ta = document.getElementById("writerTextarea");
+        if (ta) ta.value = nextText;
+        const stats = document.getElementById("writerStatsText");
+        if (stats) stats.textContent = `${Array.from(nextText.replace(/\s+/g, "")).length} ตัวอักษร · ${state.lastLayout?.totalPages || 1} หน้า A4`;
+        renderPreviewSelectionBar();
+        scheduleMetaSave();
+        schedulePaperRedraw(nextText.length > 400 ? 120 : 45);
+      });
+      bridgeInp.addEventListener("blur", () => {
+        setTimeout(() => renderPreviewOverlays(), 50);
+      });
+    }
+
     const pagesBox = document.getElementById("writerPagesContainer");
     if (pagesBox) {
       let dragSelecting = false;
       let dragAnchorIdx = null;
+      let didDragMove = false;
+      let overlayRaf = null;
+      const scheduleOverlay = () => {
+        if (overlayRaf) return;
+        overlayRaf = requestAnimationFrame(() => {
+          overlayRaf = null;
+          renderPreviewOverlays();
+        });
+      };
       const findGlyphFromEvent = (ev, maxDist = state.settings.fontSize * 0.9) => {
         const cv = ev.target.closest("canvas[data-page-idx]") || document.elementFromPoint(ev.clientX, ev.clientY)?.closest("canvas[data-page-idx]");
         if (!cv || !state.lastLayout?.pages) return null;
@@ -4409,38 +4559,45 @@
           const d = Math.hypot(px - cx, py - cy);
           if (d < maxDist && d < minD) { minD = d; best = g; }
         }
-        return best;
+        return best ? { glyph: best, px } : null;
       };
 
       pagesBox.addEventListener("pointerdown", e => {
         if (e.button !== 0) return;
-        const g = findGlyphFromEvent(e, state.settings.fontSize * 0.8);
-        if (!g) {
-          if (state.previewSelStart !== null) {
-            state.previewSelStart = null;
-            state.previewSelEnd = null;
-            drawWriterPaper();
-            renderPreviewSelectionBar();
-          }
+        const hit = findGlyphFromEvent(e, state.settings.fontSize * 0.9);
+        if (!hit) {
+          state.previewSelStart = null;
+          state.previewSelEnd = null;
+          state.previewCaretIdx = Array.from(state.editorText).length;
+          syncBridgeInputSelection();
+          document.getElementById("previewBridgeInput")?.focus({ preventScroll: true });
+          renderPreviewOverlays();
+          renderPreviewSelectionBar();
           return;
         }
+        const g = hit.glyph;
+        const rightHalf = hit.px > g.hitX + g.hitW * 0.55;
         dragSelecting = true;
+        didDragMove = false;
         dragAnchorIdx = g.charIndex;
         state.previewSelStart = g.charIndex;
         state.previewSelEnd = g.charIndex;
-        drawWriterPaper();
+        state.previewCaretIdx = rightHalf ? g.charIndex + 1 : g.charIndex;
+        scheduleOverlay();
       });
 
       window.addEventListener("pointermove", e => {
         if (!dragSelecting || dragAnchorIdx === null) return;
-        const g = findGlyphFromEvent(e, state.settings.fontSize * 1.4);
-        if (!g) return;
+        const hit = findGlyphFromEvent(e, state.settings.fontSize * 1.4);
+        if (!hit) return;
+        const g = hit.glyph;
         const nextStart = Math.min(dragAnchorIdx, g.charIndex);
         const nextEnd = Math.max(dragAnchorIdx, g.charIndex);
         if (nextStart !== state.previewSelStart || nextEnd !== state.previewSelEnd) {
+          didDragMove = true;
           state.previewSelStart = nextStart;
           state.previewSelEnd = nextEnd;
-          drawWriterPaper();
+          scheduleOverlay();
         }
       });
 
@@ -4448,6 +4605,13 @@
         if (!dragSelecting) return;
         dragSelecting = false;
         dragAnchorIdx = null;
+        if (!didDragMove) {
+          syncBridgeInputSelection();
+          document.getElementById("previewBridgeInput")?.focus({ preventScroll: true });
+        } else {
+          syncBridgeInputSelection();
+        }
+        renderPreviewOverlays();
         renderPreviewSelectionBar();
       };
       window.addEventListener("pointerup", finishSelect);
