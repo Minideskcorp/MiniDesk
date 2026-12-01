@@ -1615,6 +1615,7 @@
   const PAD_MIN = 160, PAD_MAX = 480, PAD_DEFAULT = 260;
   const MAX_SAMPLES = 20;
   const PAGE_WIDTH = 794;
+  const PAGE_HEIGHT = 1123; // A4 portrait at 96 DPI (210x297mm)
 
   const DEFAULT_SETTINGS = {
     fontSize: 46,
@@ -2692,14 +2693,17 @@
     return next;
   }
 
+  const THAI_WORD_SEGMENTER = (typeof Intl !== "undefined" && Intl.Segmenter)
+    ? new Intl.Segmenter("th", { granularity: "word" })
+    : null;
+
   function segmentWords(line) {
     if (!line) return [];
-    try {
-      if (typeof Intl !== "undefined" && Intl.Segmenter) {
-        const seg = new Intl.Segmenter("th", { granularity: "word" });
-        return Array.from(seg.segment(line), s => s.segment);
-      }
-    } catch (_) {}
+    if (THAI_WORD_SEGMENTER) {
+      try {
+        return Array.from(THAI_WORD_SEGMENTER.segment(line), s => s.segment);
+      } catch (_) {}
+    }
     return line.match(/\s+|\S+/g) || [line];
   }
 
@@ -2722,11 +2726,11 @@
   }
 
   function layoutDocument(text, samplesByChar, settings, assignments, seed, aiBlocks = null) {
-    const paddingX = 74, paddingTop = 56;
+    const paddingX = 74, paddingTop = 56, paddingBottom = 56;
+    const maxContentY = PAGE_HEIGHT - paddingBottom;
     const baseScale = (settings.fontSize * 0.48) / 0.28;
     const lineStep = settings.fontSize * settings.lineHeight;
     const maxLineW = Math.max(120, PAGE_WIDTH - paddingX * 2);
-    const wrappedLines = [];
     const missingSet = new Set();
     const usedIds = new Set();
     let globalIdx = 0;
@@ -2753,22 +2757,22 @@
     const blocks = Array.isArray(aiBlocks) && aiBlocks.length > 0
       ? aiBlocks
       : text.split("\n").map(line => ({
+          type: "body",
           align: settings.textAlign,
           indent: 0,
           spaceBefore: 0,
+          keepWithNext: false,
+          pageBreakBefore: false,
           segments: [{ text: line, color: null, scale: 1 }]
         }));
 
-    let currentY = paddingTop;
-
+    // Pass 1: Build wrapped rows per block
+    const preparedBlocks = [];
     for (let bi = 0; bi < blocks.length; bi++) {
       const blk = blocks[bi];
       const indentPx = Math.min(2, Math.max(0, Number(blk.indent) || 0)) * settings.fontSize * 1.1;
       const blockMaxLineW = Math.max(100, maxLineW - indentPx);
       const blockAlign = ["left", "center", "right"].includes(blk.align) ? blk.align : settings.textAlign;
-      if (wrappedLines.length > 0 && Number(blk.spaceBefore) > 0) {
-        currentY += Math.min(1.5, Number(blk.spaceBefore)) * lineStep;
-      }
 
       const wordClusters = [];
       const segments = Array.isArray(blk.segments) && blk.segments.length > 0 ? blk.segments : [{ text: "", color: null, scale: 1 }];
@@ -2832,11 +2836,76 @@
       }
       if (bi < blocks.length - 1) globalIdx++;
 
-      const rowStep = lineStep * Math.max(1, blockMaxScale * 0.96);
-      for (const row of rows) {
-        const lineIdx = wrappedLines.length;
-        const baseY = currentY + settings.fontSize * Math.max(1, blockMaxScale) * 1.15;
-        const startX = paddingX + indentPx;
+      preparedBlocks.push({
+        rows,
+        indentPx,
+        blockMaxLineW,
+        blockAlign,
+        rowStep: lineStep * Math.max(1, blockMaxScale * 0.96),
+        baselineOffset: settings.fontSize * Math.max(1, blockMaxScale) * 1.15,
+        spaceBefore: Math.min(1.5, Math.max(0, Number(blk.spaceBefore) || 0)),
+        keepWithNext: Boolean(blk.keepWithNext || blk.type === "title" || blk.type === "heading" || blk.type === "subheading"),
+        pageBreakBefore: Boolean(blk.pageBreakBefore)
+      });
+    }
+
+    // Pass 2: Paginate cleanly into A4 pages (794 x 1123) with smart heading/page-break handling
+    const pages = [];
+    const allGlyphs = [];
+    let curPageRows = [];
+    let curY = paddingTop;
+    let totalLineIdx = 0;
+
+    const flushPage = () => {
+      const pageGlyphs = [];
+      const baselines = [];
+      for (const item of curPageRows) {
+        baselines.push(item.baseY);
+        let dx = 0;
+        if (item.align === "center") dx = Math.max(0, (item.maxW - item.lineWidth) * 0.5);
+        else if (item.align === "right") dx = Math.max(0, item.maxW - item.lineWidth);
+        for (const g of item.glyphs) {
+          const shifted = { ...g, pageIndex: pages.length, boxX: g.boxX + dx, pivotX: g.pivotX + dx, fallbackX: g.fallbackX + dx };
+          pageGlyphs.push(shifted);
+          allGlyphs.push(shifted);
+        }
+      }
+      pages.push({
+        pageIndex: pages.length,
+        glyphs: pageGlyphs,
+        lineBaselines: baselines,
+        lineCount: curPageRows.length
+      });
+      curPageRows = [];
+      curY = paddingTop;
+    };
+
+    for (let bi = 0; bi < preparedBlocks.length; bi++) {
+      const pb = preparedBlocks[bi];
+      if (pb.pageBreakBefore && curPageRows.length > 0) {
+        flushPage();
+      }
+      let extraGap = (curPageRows.length > 0 && pb.spaceBefore > 0) ? pb.spaceBefore * lineStep : 0;
+
+      // Prevent orphaned headings at bottom of A4 page
+      if (pb.keepWithNext && curPageRows.length > 0) {
+        const nextBlk = preparedBlocks[bi + 1];
+        const neededH = pb.rows.length * pb.rowStep + (nextBlk ? Math.min(2, nextBlk.rows.length) * nextBlk.rowStep : lineStep);
+        if (curY + extraGap + neededH > maxContentY) {
+          flushPage();
+          extraGap = 0;
+        }
+      }
+
+      curY += extraGap;
+
+      for (const row of pb.rows) {
+        if (curPageRows.length > 0 && curY + pb.rowStep > maxContentY) {
+          flushPage();
+        }
+        const lineIdx = totalLineIdx++;
+        const baseY = curY + pb.baselineOffset;
+        const startX = paddingX + pb.indentPx;
         let x = startX;
         const glyphs = [];
         const wavePhase = hashFloat(`line:${lineIdx}`, seed) * Math.PI * 2;
@@ -2970,28 +3039,22 @@
             }
           }
         }
-        wrappedLines.push({ glyphs, lineWidth: Math.max(0, x - startX), baseY, align: blockAlign, maxW: blockMaxLineW });
-        currentY += rowStep;
+        curPageRows.push({ glyphs, lineWidth: Math.max(0, x - startX), baseY, align: pb.blockAlign, maxW: pb.blockMaxLineW });
+        curY += pb.rowStep;
       }
     }
 
-    const finalGlyphs = [];
-    const baselines = [];
-    for (let i = 0; i < wrappedLines.length; i++) {
-      baselines.push(wrappedLines[i].baseY);
-      let dx = 0;
-      if (wrappedLines[i].align === "center") dx = Math.max(0, (wrappedLines[i].maxW - wrappedLines[i].lineWidth) * 0.5);
-      else if (wrappedLines[i].align === "right") dx = Math.max(0, wrappedLines[i].maxW - wrappedLines[i].lineWidth);
-      for (const g of wrappedLines[i].glyphs) {
-        finalGlyphs.push({ ...g, boxX: g.boxX + dx, pivotX: g.pivotX + dx, fallbackX: g.fallbackX + dx });
-      }
+    if (curPageRows.length > 0 || pages.length === 0) {
+      flushPage();
     }
-    const lineCount = Math.max(1, wrappedLines.length);
+
     return {
-      glyphs: finalGlyphs,
-      lineCount,
-      totalHeight: Math.max(520, currentY + paddingTop + settings.fontSize * 0.8),
-      lineBaselines: baselines,
+      pages,
+      totalPages: pages.length,
+      glyphs: allGlyphs,
+      lineCount: Math.max(1, totalLineIdx),
+      totalHeight: PAGE_HEIGHT,
+      lineBaselines: pages[0]?.lineBaselines || [],
       missingChars: Array.from(missingSet),
       usedVariationsCount: usedIds.size
     };
@@ -3081,22 +3144,28 @@
   }
 
   function exportPng() {
-    if (!state.lastLayout) return;
-    const c = document.createElement("canvas");
-    c.width = PAGE_WIDTH * 2;
-    c.height = Math.round(state.lastLayout.totalHeight * 2);
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.scale(2, 2);
-    renderPageToCanvas(ctx, PAGE_WIDTH, state.lastLayout.totalHeight, state.lastLayout, state.settings, state.includePaperExport);
-    c.toBlob(blob => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = `laimue-${new Date().toISOString().slice(0, 10)}.png`; a.click();
-      URL.revokeObjectURL(url);
-      showToast("ดาวน์โหลด PNG เรียบร้อยแล้ว");
-    }, "image/png");
+    if (!state.lastLayout?.pages?.length) return;
+    const pages = state.lastLayout.pages;
+    const dateStr = new Date().toISOString().slice(0, 10);
+    pages.forEach((pg, idx) => {
+      const c = document.createElement("canvas");
+      c.width = PAGE_WIDTH * 2;
+      c.height = PAGE_HEIGHT * 2;
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      ctx.scale(2, 2);
+      renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, state.includePaperExport);
+      c.toBlob(blob => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = pages.length > 1 ? `laimue-${dateStr}-p${idx + 1}.png` : `laimue-${dateStr}.png`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }, "image/png");
+    });
+    showToast(pages.length > 1 ? `ดาวน์โหลด PNG ${pages.length} หน้า (A4) เรียบร้อยแล้ว` : "ดาวน์โหลด PNG (A4) เรียบร้อยแล้ว");
   }
 
   function strokesToSvgPath(strokes, ox, oy, scale) {
@@ -3119,70 +3188,62 @@
   }
 
   function exportSvg() {
-    if (!state.lastLayout) return;
-    const layout = state.lastLayout, s = state.settings, h = layout.totalHeight;
+    if (!state.lastLayout?.pages?.length) return;
+    const pages = state.lastLayout.pages;
+    const s = state.settings, h = PAGE_HEIGHT;
     const theme = getPaperTheme(s.paperStyle);
     const lw = Math.max(1.2, (s.fontSize / 42) * 2.2 * s.strokeWidthScale);
-    const parts = [];
-    if (state.includePaperExport && s.paperStyle !== "transparent") {
-      parts.push(`<rect x="0" y="0" width="${PAGE_WIDTH}" height="${h}" fill="${theme.bg}" />`);
-      if (s.paperStyle === "ruled" || s.paperStyle === "vintage") {
-        if (theme.margin !== "transparent") parts.push(`<line x1="56" y1="0" x2="56" y2="${h}" stroke="${theme.margin}" stroke-width="1.2" />`);
-        const step = s.fontSize * s.lineHeight;
-        const firstY = layout.lineBaselines[0] ?? 80;
-        const startY = firstY - Math.floor(firstY / step) * step;
-        for (let y = startY; y < h - 20; y += step) if (y >= 24) parts.push(`<line x1="24" y1="${y.toFixed(1)}" x2="${PAGE_WIDTH - 24}" y2="${y.toFixed(1)}" stroke="${theme.line}" stroke-width="1" />`);
-      } else if (s.paperStyle === "grid") {
-        for (let x = 0; x <= PAGE_WIDTH; x += 28) parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${h}" stroke="${theme.line}" stroke-width="0.8" />`);
-        for (let y = 0; y <= h; y += 28) parts.push(`<line x1="0" y1="${y}" x2="${PAGE_WIDTH}" y2="${y}" stroke="${theme.line}" stroke-width="0.8" />`);
-      } else if (s.paperStyle === "dots") {
-        for (let x = 24; x < PAGE_WIDTH - 16; x += 26) for (let y = 24; y < h - 16; y += 26) parts.push(`<circle cx="${x}" cy="${y}" r="1.15" fill="${theme.line}" />`);
+    const dateStr = new Date().toISOString().slice(0, 10);
+
+    pages.forEach((layout, idx) => {
+      const parts = [];
+      if (state.includePaperExport && s.paperStyle !== "transparent") {
+        parts.push(`<rect x="0" y="0" width="${PAGE_WIDTH}" height="${h}" fill="${theme.bg}" />`);
+        if (s.paperStyle === "ruled" || s.paperStyle === "vintage") {
+          if (theme.margin !== "transparent") parts.push(`<line x1="56" y1="0" x2="56" y2="${h}" stroke="${theme.margin}" stroke-width="1.2" />`);
+          const step = s.fontSize * s.lineHeight;
+          const firstY = layout.lineBaselines[0] ?? 80;
+          const startY = firstY - Math.floor(firstY / step) * step;
+          for (let y = startY; y < h - 20; y += step) if (y >= 24) parts.push(`<line x1="24" y1="${y.toFixed(1)}" x2="${PAGE_WIDTH - 24}" y2="${y.toFixed(1)}" stroke="${theme.line}" stroke-width="1" />`);
+        } else if (s.paperStyle === "grid") {
+          for (let x = 0; x <= PAGE_WIDTH; x += 28) parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${h}" stroke="${theme.line}" stroke-width="0.8" />`);
+          for (let y = 0; y <= h; y += 28) parts.push(`<line x1="0" y1="${y}" x2="${PAGE_WIDTH}" y2="${y}" stroke="${theme.line}" stroke-width="0.8" />`);
+        } else if (s.paperStyle === "dots") {
+          for (let x = 24; x < PAGE_WIDTH - 16; x += 26) for (let y = 24; y < h - 16; y += 26) parts.push(`<circle cx="${x}" cy="${y}" r="1.15" fill="${theme.line}" />`);
+        }
       }
-    }
-    for (const g of layout.glyphs) {
-      const ink = g.color || s.inkColor;
-      const gLW = lw * (g.scaleMult || 1);
-      if (g.sample) {
-        const path = strokesToSvgPath(g.sample.strokes, g.boxX, g.boxY, g.scale);
-        if (!path) continue;
-        const deg = (g.rotationRad * 180 / Math.PI).toFixed(2);
-        const tf = Math.abs(g.rotationRad) > 0.001 ? ` transform="rotate(${deg} ${g.pivotX.toFixed(1)} ${g.pivotY.toFixed(1)})"` : "";
-        parts.push(`<path d="${path}" fill="none" stroke="${ink}" stroke-width="${gLW.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${tf} />`);
-      } else if (s.fallbackMode !== "placeholder") {
-        const op = s.fallbackMode === "system_faint" ? "0.25" : "0.78";
-        const anchor = (g.role === "above" || g.role === "tone" || g.role === "below") ? "middle" : "start";
-        parts.push(`<text x="${g.fallbackX.toFixed(1)}" y="${g.baselineY.toFixed(1)}" fill="${ink}" fill-opacity="${op}" font-family="Sarabun, Noto Sans Thai, sans-serif" font-size="${Math.round(s.fontSize * (g.scaleMult || 1) * 0.85)}" text-anchor="${anchor}">${esc(g.char)}</text>`);
+      for (const g of layout.glyphs) {
+        const ink = g.color || s.inkColor;
+        const gLW = lw * (g.scaleMult || 1);
+        if (g.sample) {
+          const path = strokesToSvgPath(g.sample.strokes, g.boxX, g.boxY, g.scale);
+          if (!path) continue;
+          const deg = (g.rotationRad * 180 / Math.PI).toFixed(2);
+          const tf = Math.abs(g.rotationRad) > 0.001 ? ` transform="rotate(${deg} ${g.pivotX.toFixed(1)} ${g.pivotY.toFixed(1)})"` : "";
+          parts.push(`<path d="${path}" fill="none" stroke="${ink}" stroke-width="${gLW.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${tf} />`);
+        } else if (s.fallbackMode !== "placeholder") {
+          const op = s.fallbackMode === "system_faint" ? "0.25" : "0.78";
+          const anchor = (g.role === "above" || g.role === "tone" || g.role === "below") ? "middle" : "start";
+          parts.push(`<text x="${g.fallbackX.toFixed(1)}" y="${g.baselineY.toFixed(1)}" fill="${ink}" fill-opacity="${op}" font-family="Sarabun, Noto Sans Thai, sans-serif" font-size="${Math.round(s.fontSize * (g.scaleMult || 1) * 0.85)}" text-anchor="${anchor}">${esc(g.char)}</text>`);
+        }
       }
-    }
-    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_WIDTH}" height="${h}" viewBox="0 0 ${PAGE_WIDTH} ${h}">\n  ${parts.join("\n  ")}\n</svg>`;
-    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = `laimue-${new Date().toISOString().slice(0, 10)}.svg`; a.click();
-    URL.revokeObjectURL(url);
-    showToast("ดาวน์โหลด SVG เรียบร้อยแล้ว");
+      const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_WIDTH}" height="${h}" viewBox="0 0 ${PAGE_WIDTH} ${h}">\n  ${parts.join("\n  ")}\n</svg>`;
+      const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = pages.length > 1 ? `laimue-${dateStr}-p${idx + 1}.svg` : `laimue-${dateStr}.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+    showToast(pages.length > 1 ? `ดาวน์โหลด SVG ${pages.length} หน้า (A4) เรียบร้อยแล้ว` : "ดาวน์โหลด SVG (A4) เรียบร้อยแล้ว");
   }
 
   function exportPdf() {
-    if (!state.lastLayout) return;
+    if (!state.lastLayout?.pages?.length) return;
+    const pages = state.lastLayout.pages;
     const wPx = PAGE_WIDTH * 2;
-    const hPx = Math.round(state.lastLayout.totalHeight * 2);
-    const c = document.createElement("canvas");
-    c.width = wPx;
-    c.height = hPx;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, 0, wPx, hPx);
-    ctx.scale(2, 2);
-    renderPageToCanvas(ctx, PAGE_WIDTH, state.lastLayout.totalHeight, state.lastLayout, state.settings, state.includePaperExport);
-
-    const dataUrl = c.toDataURL("image/jpeg", 0.94);
-    const binStr = atob(dataUrl.split(",")[1]);
-    const imgBytes = new Uint8Array(binStr.length);
-    for (let i = 0; i < binStr.length; i++) imgBytes[i] = binStr.charCodeAt(i);
-
-    // A4 page in PDF points (595.28 x 841.89)
+    const hPx = PAGE_HEIGHT * 2;
     const pageW = 595.28, pageH = 841.89;
     const scale = Math.min(pageW / wPx, pageH / hPx);
     const drawW = (wPx * scale).toFixed(2);
@@ -3198,23 +3259,51 @@
     const pushBytes = b => { parts.push(b); pos += b.length; };
     const startObj = id => { offsets[id] = pos; pushStr(`${id} 0 obj\n`); };
 
+    const kidIds = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
     pushStr("%PDF-1.4\n");
     startObj(1); pushStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-    startObj(2); pushStr("<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
-    startObj(3); pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`);
-    startObj(4);
-    pushStr(`<< /Type /XObject /Subtype /Image /Width ${wPx} /Height ${hPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
-    pushBytes(imgBytes);
-    pushStr("\nendstream\nendobj\n");
+    startObj(2); pushStr(`<< /Type /Pages /Kids [${kidIds}] /Count ${pages.length} >>\nendobj\n`);
 
-    const contentStream = `q ${drawW} 0 0 ${drawH} ${drawX} ${drawY} cm /Im0 Do Q`;
-    startObj(5);
-    pushStr(`<< /Length ${contentStream.length} >>\nstream\n${contentStream}\nendstream\nendobj\n`);
+    const c = document.createElement("canvas");
+    c.width = wPx;
+    c.height = hPx;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
 
+    pages.forEach((pg, i) => {
+      const pageObjId = 3 + i * 3;
+      const imgObjId = pageObjId + 1;
+      const contentObjId = pageObjId + 2;
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, wPx, hPx);
+      ctx.scale(2, 2);
+      renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, state.includePaperExport);
+
+      const dataUrl = c.toDataURL("image/jpeg", 0.94);
+      const binStr = atob(dataUrl.split(",")[1]);
+      const imgBytes = new Uint8Array(binStr.length);
+      for (let j = 0; j < binStr.length; j++) imgBytes[j] = binStr.charCodeAt(j);
+
+      startObj(pageObjId);
+      pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${imgObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`);
+
+      startObj(imgObjId);
+      pushStr(`<< /Type /XObject /Subtype /Image /Width ${wPx} /Height ${hPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
+      pushBytes(imgBytes);
+      pushStr("\nendstream\nendobj\n");
+
+      const contentStream = `q ${drawW} 0 0 ${drawH} ${drawX} ${drawY} cm /Im0 Do Q`;
+      startObj(contentObjId);
+      pushStr(`<< /Length ${contentStream.length} >>\nstream\n${contentStream}\nendstream\nendobj\n`);
+    });
+
+    const totalObjs = 3 + pages.length * 3;
     const xrefPos = pos;
-    pushStr(`xref\n0 6\n0000000000 65535 f \n`);
-    for (let i = 1; i <= 5; i++) pushStr(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
-    pushStr(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+    pushStr(`xref\n0 ${totalObjs}\n0000000000 65535 f \n`);
+    for (let i = 1; i < totalObjs; i++) pushStr(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
+    pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
 
     const blob = new Blob(parts, { type: "application/pdf" });
     const url = URL.createObjectURL(blob);
@@ -3224,7 +3313,7 @@
     a.click();
     URL.revokeObjectURL(url);
     playUiSound("complete");
-    showToast("ดาวน์โหลด PDF เรียบร้อยแล้ว", "success");
+    showToast(`ดาวน์โหลด PDF (${pages.length} หน้า A4) เรียบร้อยแล้ว`, "success");
   }
 
   // ========================================================
@@ -3837,7 +3926,7 @@
                   </button>
                   ${state.aiAutoFormat ? `<button type="button" class="btn btn-secondary btn-sm" id="aiRunNowBtn" title="ประมวลผลใหม่">จัดใหม่</button>` : ""}
                   <button type="button" class="btn btn-secondary btn-sm" id="aiKeyBtn" title="ตั้งค่า Gemini API Key">${getGeminiApiKey() ? "คีย์ AI" : "ใส่คีย์ AI"}</button>
-                  <span class="font-mono-code" id="writerStatsText" style="font-size: 11px; color: var(--muted);">${charCount} ตัวอักษร · ${layout.lineCount} บรรทัด</span>
+                  <span class="font-mono-code" id="writerStatsText" style="font-size: 11px; color: var(--muted);">${charCount} ตัวอักษร · ${layout.totalPages} หน้า A4</span>
                 </div>
               </div>
               <div id="aiKeyBar" style="display: ${state.aiAutoFormat && !getGeminiApiKey() ? "flex" : "none"}; gap: 8px; align-items: center; margin-bottom: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline);">
@@ -3914,8 +4003,14 @@
                   </div>
                 </div>
 
-                <div style="border-top: 1px solid var(--border-hairline); padding-top: 8px;">
-                  ${renderSlider("fontSize", "ขนาดตัวอักษร", `${s.fontSize}px`, 28, 72, 2, s.fontSize)}
+                <div style="border-top: 1px solid var(--border-hairline); padding-top: 10px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px;">
+                    <label for="fontSizeNumberInput" style="font-size: 12px; font-weight: 600; color: var(--body-secondary);">ขนาดตัวอักษร (px)</label>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                      <input type="number" id="fontSizeNumberInput" class="field-input font-mono-code" min="16" max="96" step="1" value="${s.fontSize}" style="width: 78px; height: 32px; text-align: center; font-size: 13px; font-weight: 600;">
+                      <span style="font-size: 11.5px; color: var(--muted);">px</span>
+                    </div>
+                  </div>
                   ${renderSlider("strokeWidthScale", "ความหนาเส้นหมึก", `${s.strokeWidthScale.toFixed(1)}x`, 0.6, 2, 0.1, s.strokeWidthScale)}
                   ${renderSlider("lineHeight", "ระยะห่างบรรทัด", `${s.lineHeight.toFixed(1)}x`, 1.4, 2.5, 0.1, s.lineHeight)}
                   ${renderSlider("letterSpacing", "ช่องไฟตัวอักษร", `${Math.round(s.letterSpacing * 100)}%`, -0.06, 0.22, 0.01, s.letterSpacing)}
@@ -3930,11 +4025,9 @@
 
         <div>
           <div class="paper-stage">
-            <div id="printable-paper-sheet" class="paper-sheet ${s.paperStyle === "transparent" ? "is-transparent" : ""}">
-              <canvas id="writerPaperCanvas" title="คลิกที่ตัวอักษรเพื่อสลับแบบลายมืออื่น"></canvas>
-            </div>
+            <div id="writerPagesContainer" style="display: flex; flex-direction: column; gap: 18px;"></div>
             <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--body-secondary);">
-              <span id="usedVariationsText">ใช้ลายมือ ${layout.usedVariationsCount} แบบในหน้านี้</span>
+              <span id="usedVariationsText">ใช้ลายมือ ${layout.usedVariationsCount} แบบ · ${layout.totalPages} หน้า A4</span>
               <button type="button" id="reshuffleBottomBtn" style="background: none; border: none; color: var(--primary); font-weight: 600; cursor: pointer;">สุ่มใหม่</button>
             </div>
           </div>
@@ -3995,10 +4088,76 @@
         align: ["left", "center", "right"].includes(b.align) ? b.align : (b.type === "title" ? "center" : "left"),
         indent: Math.min(2, Math.max(0, Number(b.indent) || (b.type === "bullet" ? 1 : 0))),
         spaceBefore: Math.min(1.2, Math.max(0, Number(b.spaceBefore) || (b.type === "heading" ? 0.45 : 0))),
+        keepWithNext: Boolean(b.keepWithNext || b.type === "title" || b.type === "heading" || b.type === "subheading"),
+        pageBreakBefore: Boolean(b.pageBreakBefore),
         segments: cleanSegs
       });
     }
     return out.length > 0 ? out : null;
+  }
+
+  function ensureAiPreservesOriginalText(originalText, blocks) {
+    if (!Array.isArray(blocks) || blocks.length === 0) return null;
+    const origCompact = originalText.replace(/\s+/g, "");
+    const aiText = aiBlocksToPlainText(blocks);
+    const aiCompact = aiText.replace(/\s+/g, "");
+    if (!origCompact) return blocks;
+    if (aiCompact === origCompact) return blocks;
+
+    // If AI truncated the tail or dropped >3% of characters, recover verbatim remainder from originalText
+    let matchedOrigPos = 0;
+    let aiPtr = 0;
+    for (let i = 0; i < originalText.length && aiPtr < aiCompact.length; i++) {
+      const ch = originalText[i];
+      if (/\s/.test(ch)) {
+        matchedOrigPos = i + 1;
+        continue;
+      }
+      if (ch === aiCompact[aiPtr]) {
+        aiPtr++;
+        matchedOrigPos = i + 1;
+      } else {
+        // Allow minor lookahead in aiCompact in case AI inserted a bullet symbol or punctuation
+        const look = aiCompact.indexOf(ch, aiPtr);
+        if (look !== -1 && look - aiPtr <= 6) {
+          aiPtr = look + 1;
+          matchedOrigPos = i + 1;
+        } else {
+          break;
+        }
+      }
+    }
+
+    // If AI dropped significant middle content (matched < 85% of original), keep original lines verbatim
+    if (aiPtr < origCompact.length * 0.85) {
+      return originalText.split("\n").map(line => ({
+        type: "body",
+        align: state.settings.textAlign,
+        indent: 0,
+        spaceBefore: 0,
+        keepWithNext: false,
+        pageBreakBefore: false,
+        segments: [{ text: line, color: null, scale: 1 }]
+      }));
+    }
+
+    // Append any remaining trailing original text so nothing is ever cut off
+    const remainder = originalText.slice(matchedOrigPos).trim();
+    if (remainder) {
+      const extraLines = remainder.split("\n");
+      for (const line of extraLines) {
+        blocks.push({
+          type: "body",
+          align: "left",
+          indent: 0,
+          spaceBefore: 0,
+          keepWithNext: false,
+          pageBreakBefore: false,
+          segments: [{ text: line, color: null, scale: 1 }]
+        });
+      }
+    }
+    return blocks;
   }
 
   async function runAiOrganize(text) {
@@ -4031,20 +4190,21 @@
       }
     }, 180);
 
-    const prompt = `คุณเป็นผู้ช่วยจัดระเบียบข้อความสำหรับเขียนลงกระดาษลายมือ
-งานของคุณ:
-1. นำข้อความดิบของผู้ใช้มาจัดระเบียบ จัดบรรทัด แยกหัวข้อใหญ่ (title) หัวข้อย่อย (heading) รายการ (bullet) และเนื้อหา (body) ให้อ่านง่ายสวยงามบนหน้ากระดาษ โดยห้ามตัดทอนหรือแต่งข้อมูลใหม่
-2. ใส่สีหมึก (hex color) เฉพาะหัวข้อ คำสำคัญ ตัวเลข/วันที่ หรือจุดเน้นตามความเหมาะสม (เช่น #1E3A8A น้ำเงินเข้ม, #B91C1C แดงเข้ม, #0F766E เขียวหัวเป็ด, #6D28D9 ม่วงเข้ม, #B45309 น้ำตาลทอง) ส่วนเนื้อหาทั่วไปให้ color เป็น null เพื่อใช้สีหมึกหลักของผู้ใช้
-3. ตอบกลับเป็น JSON เท่านั้น ตามรูปแบบนี้:
-{"blocks":[{"type":"title|heading|bullet|body","align":"left|center|right","indent":0,"spaceBefore":0,"segments":[{"text":"ข้อความ","color":"#1E3A8A หรือ null","scale":1.0}]}]}
-หมายเหตุ: title ใช้ scale 1.22 align "center", heading ใช้ scale 1.12 spaceBefore 0.45, bullet ใช้ indent 1, body ใช้ scale 1.0 indent 0
+    const prompt = `คุณเป็นผู้ช่วยจัดระเบียบข้อความสำหรับเขียนลงกระดาษ A4 ด้วยลายมือ
+กฎเหล็ก (ห้ามฝ่าฝืน):
+1. ห้ามตัดทอน ห้ามย่อความ ห้ามสรุป และห้ามลบคำ ตัวเลข หรือประโยคใดๆ ออกจากต้นฉบับแม้แต่ตัวเดียว ต้องคงข้อความต้นฉบับไว้ครบถ้วน 100%
+2. จัดระเบียบโครงสร้างโดยแยกเป็นบล็อก: หัวข้อใหญ่ (title), หัวข้อย่อย (heading), รายการ (bullet), และเนื้อหา (body)
+3. วิเคราะห์การขึ้นหน้าใหม่สำหรับกระดาษ A4: กำหนด "pageBreakBefore": true เฉพาะเมื่อขึ้นบท/หัวข้อใหญ่ใหม่ที่ควรเริ่มหน้าใหม่ให้สวยงาม (อย่าตัดหน้ามั่วกลางประโยค) และกำหนด "keepWithNext": true ให้หัวข้อทุกชนิด
+4. ใส่สีหมึก (hex color) เฉพาะหัวข้อ คำสำคัญ ตัวเลข/วันที่ หรือจุดเน้นตามความเหมาะสม (เช่น #1E3A8A น้ำเงินเข้ม, #B91C1C แดงเข้ม, #0F766E เขียวหัวเป็ด, #6D28D9 ม่วงเข้ม, #B45309 น้ำตาลทอง) ส่วนเนื้อหาทั่วไปให้ color เป็น null
+5. ตอบกลับเป็น JSON เท่านั้น:
+{"blocks":[{"type":"title|heading|bullet|body","align":"left|center|right","indent":0,"spaceBefore":0,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับ","color":"#1E3A8A หรือ null","scale":1.0}]}]}
 
-ข้อความผู้ใช้:
+ข้อความต้นฉบับ:
 ${text}`;
 
     const bodyJson = JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
+      generationConfig: { responseMimeType: "application/json", temperature: 0.15, maxOutputTokens: 8192 }
     });
 
     try {
@@ -4073,7 +4233,8 @@ ${text}`;
 
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
       const parsed = JSON.parse(rawText);
-      const blocks = normalizeAiBlocks(parsed?.blocks);
+      const rawBlocks = normalizeAiBlocks(parsed?.blocks);
+      const blocks = ensureAiPreservesOriginalText(text, rawBlocks);
       if (!blocks) throw new Error("Invalid AI layout");
 
       if (state.editorText !== text) return;
@@ -4107,6 +4268,20 @@ ${text}`;
     }, delay);
   }
 
+  let paperRedrawTimer = null;
+  let paperRafId = null;
+
+  function schedulePaperRedraw(delay = 140) {
+    clearTimeout(paperRedrawTimer);
+    paperRedrawTimer = setTimeout(() => {
+      if (paperRafId) cancelAnimationFrame(paperRafId);
+      paperRafId = requestAnimationFrame(() => {
+        drawWriterPaper();
+        renderMissingCharsBox();
+      });
+    }, delay);
+  }
+
   function drawWriterPaper() {
     const p = getActiveProfile();
     const activeAiBlocks = (state.aiAutoFormat && state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
@@ -4117,21 +4292,47 @@ ${text}`;
     const layout = layoutDocument(effectiveText, p.samplesByChar, state.settings, state.assignments, state.writerSeed, activeAiBlocks);
     state.lastLayout = layout;
 
-    const canvas = document.getElementById("writerPaperCanvas");
-    if (canvas) {
+    const container = document.getElementById("writerPagesContainer");
+    if (container) {
+      const pages = layout.pages || [];
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(PAGE_WIDTH * dpr);
-      canvas.height = Math.round(layout.totalHeight * dpr);
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        renderPageToCanvas(ctx, PAGE_WIDTH, layout.totalHeight, layout, state.settings, true);
+      const existingSheets = container.querySelectorAll(".a4-page-wrap");
+      if (existingSheets.length !== pages.length) {
+        container.innerHTML = pages.map((_, idx) => `
+          <div class="a4-page-wrap">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 11px; color: var(--muted); font-weight: 600;">
+              <span>หน้า ${idx + 1} / ${pages.length}</span>
+              <span>A4 (210 × 297 mm)</span>
+            </div>
+            <div class="paper-sheet ${state.settings.paperStyle === "transparent" ? "is-transparent" : ""}" style="aspect-ratio: ${PAGE_WIDTH} / ${PAGE_HEIGHT};">
+              <canvas data-page-idx="${idx}" title="คลิกที่ตัวอักษรเพื่อสลับแบบลายมืออื่น" style="width: 100%; height: 100%; display: block;"></canvas>
+            </div>
+          </div>
+        `).join("");
       }
+      pages.forEach((pg, idx) => {
+        const sheet = container.children[idx]?.querySelector(".paper-sheet");
+        if (sheet) sheet.className = `paper-sheet ${state.settings.paperStyle === "transparent" ? "is-transparent" : ""}`;
+        const canvas = container.querySelector(`canvas[data-page-idx="${idx}"]`);
+        if (canvas) {
+          const targetW = Math.round(PAGE_WIDTH * dpr);
+          const targetH = Math.round(PAGE_HEIGHT * dpr);
+          if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+          }
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, true);
+          }
+        }
+      });
     }
     const stats = document.getElementById("writerStatsText");
-    if (stats) stats.textContent = `${Array.from(state.editorText.replace(/\s+/g, "")).length} ตัวอักษร · ${layout.lineCount} บรรทัด`;
+    if (stats) stats.textContent = `${Array.from(state.editorText.replace(/\s+/g, "")).length} ตัวอักษร · ${layout.totalPages} หน้า A4`;
     const used = document.getElementById("usedVariationsText");
-    if (used) used.textContent = `ใช้ลายมือ ${layout.usedVariationsCount} แบบในหน้านี้`;
+    if (used) used.textContent = `ใช้ลายมือ ${layout.usedVariationsCount} แบบ · ${layout.totalPages} หน้า A4`;
   }
 
   function renderMissingCharsBox() {
@@ -4214,11 +4415,31 @@ ${text}`;
 
     document.getElementById("writerTextarea")?.addEventListener("input", e => {
       state.editorText = e.target.value;
+      const stats = document.getElementById("writerStatsText");
+      if (stats) stats.textContent = `${Array.from(state.editorText.replace(/\s+/g, "")).length} ตัวอักษร · ${state.lastLayout?.totalPages || 1} หน้า A4`;
       scheduleMetaSave();
-      drawWriterPaper();
-      renderMissingCharsBox();
-      scheduleAiOrganize(850);
+      schedulePaperRedraw(state.editorText.length > 400 ? 280 : 120);
+      scheduleAiOrganize(1050);
     });
+
+    const fontNumInp = document.getElementById("fontSizeNumberInput");
+    if (fontNumInp) {
+      const applyFontNum = clampVal => {
+        let v = parseInt(fontNumInp.value, 10);
+        if (isNaN(v)) return;
+        if (clampVal) {
+          v = Math.max(16, Math.min(96, v));
+          fontNumInp.value = String(v);
+        } else if (v < 16 || v > 96) {
+          v = Math.max(16, Math.min(96, v));
+        }
+        state.settings.fontSize = v;
+        scheduleMetaSave();
+        schedulePaperRedraw(90);
+      };
+      fontNumInp.addEventListener("input", () => applyFontNum(false));
+      fontNumInp.addEventListener("change", () => applyFontNum(true));
+    }
 
     document.querySelectorAll("[data-ink]").forEach(btn => btn.addEventListener("click", () => {
       state.settings.inkColor = btn.dataset.ink;
@@ -4238,21 +4459,23 @@ ${text}`;
       scheduleMetaSave();
       const lbl = document.getElementById(`val-${k}`);
       if (lbl) {
-        if (k === "fontSize") lbl.textContent = `${v}px`;
-        else if (k === "strokeWidthScale" || k === "lineHeight") lbl.textContent = `${v.toFixed(1)}x`;
+        if (k === "strokeWidthScale" || k === "lineHeight") lbl.textContent = `${v.toFixed(1)}x`;
         else lbl.textContent = `${Math.round(v * 100)}%`;
       }
-      drawWriterPaper();
+      schedulePaperRedraw(50);
     }));
 
-    document.getElementById("writerPaperCanvas")?.addEventListener("click", e => {
-      if (!state.lastLayout) return;
-      const cv = e.currentTarget;
+    document.getElementById("writerPagesContainer")?.addEventListener("click", e => {
+      const cv = e.target.closest("canvas[data-page-idx]");
+      if (!cv || !state.lastLayout?.pages) return;
+      const pageIdx = parseInt(cv.dataset.pageIdx, 10);
+      const pg = state.lastLayout.pages[pageIdx];
+      if (!pg) return;
       const r = cv.getBoundingClientRect();
       const px = ((e.clientX - r.left) / r.width) * PAGE_WIDTH;
-      const py = ((e.clientY - r.top) / r.height) * state.lastLayout.totalHeight;
+      const py = ((e.clientY - r.top) / r.height) * PAGE_HEIGHT;
       let best = null, minD = Infinity;
-      for (const g of state.lastLayout.glyphs) {
+      for (const g of pg.glyphs) {
         const cx = g.sample ? g.boxX + (g.sample.bounds.minX + g.sample.bounds.maxX) * 0.5 * g.scale : g.fallbackX + g.fallbackWidth * 0.5;
         const cy = g.sample ? g.boxY + (g.sample.bounds.minY + g.sample.bounds.maxY) * 0.5 * g.scale : g.baselineY - state.settings.fontSize * 0.25;
         const d = Math.hypot(px - cx, py - cy);
