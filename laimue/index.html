@@ -1773,8 +1773,7 @@
     showControls: true,
     lastLayout: null,
 
-    // AI Auto-Format state
-    aiAutoFormat: true,
+    // AI Organize state (manual trigger)
     aiLayoutData: null,
     aiLayoutSourceText: "",
     aiProcessing: false,
@@ -3986,7 +3985,7 @@
   function renderWriter() {
     const root = document.getElementById("appRoot");
     const p = getActiveProfile();
-    const activeAiBlocks = (state.aiAutoFormat && state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
+    const activeAiBlocks = (state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
       ? state.aiLayoutData
       : null;
     const effectiveText = activeAiBlocks ? aiBlocksToPlainText(activeAiBlocks) : state.editorText;
@@ -3995,7 +3994,7 @@
     state.lastLayout = layout;
     const s = state.settings;
     const charCount = Array.from(state.editorText.replace(/\s+/g, "")).length;
-    const showProgress = state.aiAutoFormat && (state.aiProcessing || (state.aiProgress > 0 && state.editorText.trim().length > 0));
+    const showProgress = state.aiProcessing || state.aiProgress > 0 || Boolean(state.aiStatusText);
 
     root.innerHTML = `
       <div class="card">
@@ -4026,15 +4025,15 @@
               <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
                 <label for="writerTextarea" style="font-size: 13.5px; font-weight: 700; color: var(--ink-strong);">พิมพ์ข้อความที่นี่</label>
                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                  <button type="button" class="btn btn-sm ${state.aiAutoFormat ? "btn-primary" : "btn-secondary"}" id="aiToggleBtn" title="ให้ AI จัดบรรทัด หัวข้อ และสีหมึกอัตโนมัติ">
-                    AI จัดระเบียบ ${state.aiAutoFormat ? "เปิด" : "ปิด"}
+                  <button type="button" class="btn btn-primary btn-sm" id="aiOrganizeBtn" ${state.aiProcessing ? "disabled" : ""} title="ให้ Gemini 3.1 Flash Lite จัดระเบียบและใส่สีหัวข้อ">
+                    ${state.aiProcessing ? "กำลังจัดระเบียบ..." : "ให้ AI จัดระเบียบ"}
                   </button>
-                  ${state.aiAutoFormat ? `<button type="button" class="btn btn-secondary btn-sm" id="aiRunNowBtn" title="ประมวลผลใหม่">จัดใหม่</button>` : ""}
+                  ${activeAiBlocks ? `<button type="button" class="btn btn-secondary btn-sm" id="aiClearLayoutBtn" title="กลับไปแสดงข้อความปกติ">ใช้ข้อความเดิม</button>` : ""}
                   <button type="button" class="btn btn-secondary btn-sm" id="aiKeyBtn" title="ตั้งค่า Gemini API Key">${getGeminiApiKey() ? "คีย์ AI" : "ใส่คีย์ AI"}</button>
                   <span class="font-mono-code" id="writerStatsText" style="font-size: 11px; color: var(--muted);">${charCount} ตัวอักษร · ${layout.totalPages} หน้า A4</span>
                 </div>
               </div>
-              <div id="aiKeyBar" style="display: ${state.aiAutoFormat && !getGeminiApiKey() ? "flex" : "none"}; gap: 8px; align-items: center; margin-bottom: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline);">
+              <div id="aiKeyBar" style="display: none; gap: 8px; align-items: center; margin-bottom: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline);">
                 <input type="password" id="aiKeyInput" class="field-input font-mono-code" value="${esc(getGeminiApiKey())}" placeholder="วาง Gemini API Key..." style="flex: 1; height: 32px; font-size: 12px;">
                 <button type="button" class="btn btn-primary btn-sm" id="aiKeySaveBtn">บันทึก</button>
               </div>
@@ -4143,9 +4142,6 @@
     drawWriterPaper();
     renderMissingCharsBox();
     bindWriterEvents();
-    if (state.aiAutoFormat && state.editorText.trim() && state.aiLayoutSourceText !== state.editorText && !state.aiProcessing) {
-      scheduleAiOrganize(250);
-    }
   }
 
   function renderSlider(key, label, valText, min, max, step, val) {
@@ -4234,13 +4230,16 @@
 
   async function runAiOrganize(text) {
     const trimmed = (text || "").trim();
+    if (!trimmed) {
+      showToast("กรุณาพิมพ์ข้อความก่อนให้ AI จัดระเบียบ", "warning");
+      return;
+    }
     const apiKey = getGeminiApiKey();
-    if (!trimmed || !state.aiAutoFormat || !apiKey) {
-      state.aiLayoutData = null;
-      state.aiLayoutSourceText = "";
-      state.aiProcessing = false;
-      updateAiProgressUI(0, !apiKey && trimmed && state.aiAutoFormat ? "กรุณาใส่ Gemini API Key เพื่อใช้ AI" : "", !apiKey && trimmed && state.aiAutoFormat);
-      drawWriterPaper();
+    if (!apiKey) {
+      const bar = document.getElementById("aiKeyBar");
+      if (bar) bar.style.display = "flex";
+      document.getElementById("aiKeyInput")?.focus();
+      updateAiProgressUI(0, "กรุณาใส่ Gemini API Key ก่อนใช้งาน AI", true);
       return;
     }
 
@@ -4250,31 +4249,34 @@
     const signal = aiAbortController.signal;
 
     state.aiProcessing = true;
-    updateAiProgressUI(12, "กำลังส่งข้อความให้ Gemini 3.1 Flash Lite...", true);
+    const orgBtn = document.getElementById("aiOrganizeBtn");
+    if (orgBtn) { orgBtn.disabled = true; orgBtn.textContent = "กำลังจัดระเบียบ..."; }
+    updateAiProgressUI(10, "กำลังส่งข้อความให้ Gemini 3.1 Flash Lite...", true);
 
     aiProgressTimer = setInterval(() => {
       if (!state.aiProcessing) { clearInterval(aiProgressTimer); return; }
-      if (state.aiProgress < 84) {
-        const step = state.aiProgress < 45 ? 7 : state.aiProgress < 70 ? 4 : 1.5;
-        const nextPct = Math.min(84, state.aiProgress + step);
-        const msg = nextPct < 45 ? "AI กำลังวิเคราะห์การจัดหน้า..." : "AI กำลังจัดบรรทัด การเยื้อง และสีหมึก...";
-        updateAiProgressUI(nextPct, msg, true);
+      if (state.aiProgress < 86) {
+        const step = state.aiProgress < 45 ? 6 : state.aiProgress < 72 ? 3 : 1;
+        const nextPct = Math.min(86, state.aiProgress + step);
+        if (!state.aiStatusText.includes("ลองใหม่")) {
+          const msg = nextPct < 45 ? "AI กำลังวิเคราะห์การจัดหน้า..." : "AI กำลังจัดบรรทัด การเยื้อง และสีหมึก...";
+          updateAiProgressUI(nextPct, msg, true);
+        }
       }
-    }, 180);
+    }, 200);
 
     const estLineChars = Math.max(12, Math.round((PAGE_WIDTH - 148) / (state.settings.fontSize * 0.56)));
     const estPageLines = Math.max(5, Math.floor((PAGE_HEIGHT - 112) / (state.settings.fontSize * state.settings.lineHeight)));
 
     const prompt = `คุณเป็นผู้ช่วยจัดหน้าเอกสารลายมือบนกระดาษ A4
-บริบทขนาดกระดาษและตัวอักษรปัจจุบัน:
-- ขนาดตัวอักษร: ${state.settings.fontSize}px (บรรทัดละประมาณ ${estLineChars} ตัวอักษร, หน้า A4 ละประมาณ ${estPageLines} บรรทัด)
+ขนาดกระดาษปัจจุบัน: ตัวอักษร ${state.settings.fontSize}px (~${estLineChars} ตัวอักษร/บรรทัด, ~${estPageLines} บรรทัด/หน้า A4)
 
-กฎเหล็ก (ห้ามฝ่าฝืนเด็ดขาด):
-1. ห้ามดัดแปลง แก้ไข ย่อความ ตัดทอน หรือแต่งเติมข้อความต้นฉบับแม้แต่ตัวอักษรเดียว ต้องคงคำ ตัวเลข และสัญลักษณ์ทุกตัวตามต้นฉบับของผู้ใช้ 100%
-2. จัดระเบียบการจัดวางบนหน้ากระดาษ A4 ให้โปร่ง สวยงาม อ่านง่าย ไม่ติดกันเป็นก้อน:
-   - แยกหัวเรื่อง (title: align "center", scale 1.24), หัวข้อ/หมวดหมู่ (heading/subheading: scale 1.14, spaceBefore 1.0), รายการย่อย (bullet: indent 1 หรือ 2, spaceBefore 0.25), ย่อหน้าเนื้อหา (body: firstLineIndent true สำหรับย่อหน้ายาว, spaceBefore 0.45), และสรุป/ข้อควรระวังสำคัญ (summary: spaceBefore 0.75)
-   - ใช้ "pageBreakBefore": true เฉพาะเมื่อควรขึ้นหน้ากระดาษ A4 ใหม่ให้สวยงาม และ "keepWithNext": true สำหรับหัวข้อ
-3. ใส่สีหมึก (hex color) อย่างสร้างสรรค์และเหมาะสมเฉพาะหัวข้อหรือจุดสำคัญจริงๆ (เช่น #1E3A8A, #6D28D9, #0F766E, #0369A1, #B45309, #B91C1C) ส่วนเนื้อหาทั่วไปให้ color เป็น null
+กฎเหล็ก (ห้ามฝ่าฝืน):
+1. ห้ามดัดแปลง แก้ไข ย่อความ หรือตัดทอนข้อความต้นฉบับแม้แต่ตัวอักษรเดียว คงคำ ตัวเลข และสัญลักษณ์ทุกตัวตามต้นฉบับ 100%
+2. จัดหน้าให้โปร่ง สวยงาม อ่านง่าย ไม่ติดกันเป็นก้อน:
+   - title (align:"center", scale:1.24), heading/subheading (scale:1.14, spaceBefore:1.0), bullet (indent:1 หรือ 2, spaceBefore:0.25), body (firstLineIndent:true สำหรับย่อหน้ายาว, spaceBefore:0.45), summary (spaceBefore:0.75)
+   - ใช้ pageBreakBefore:true เฉพาะจุดขึ้นหน้า A4 ใหม่ที่เหมาะสม และ keepWithNext:true ให้หัวข้อ
+3. ใส่สีหมึก (hex) เฉพาะหัวข้อหรือจุดสำคัญจริงๆ (#1E3A8A, #6D28D9, #0F766E, #0369A1, #B45309, #B91C1C) ส่วนเนื้อหาทั่วไปใช้ null
 4. ตอบเป็น JSON เท่านั้น:
 {"blocks":[{"type":"title|heading|subheading|bullet|body|summary","align":"left|center|right","indent":0,"firstLineIndent":false,"spaceBefore":0.5,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับตรงตัว","color":"#1E3A8A หรือ null","scale":1.0}]}]}
 
@@ -4286,30 +4288,50 @@ ${text}`;
       generationConfig: { responseMimeType: "application/json", temperature: 0.1, maxOutputTokens: 8192 }
     });
 
-    try {
-      const reqCtrl = new AbortController();
-      const onUserAbort = () => reqCtrl.abort();
-      signal.addEventListener("abort", onUserAbort, { once: true });
-      const timeoutId = setTimeout(() => reqCtrl.abort(), 15000);
+    const MAX_ATTEMPTS = 4;
+    const RETRY_DELAYS = [1200, 2500, 4500];
 
+    try {
       let data = null;
-      try {
-        const res = await fetch(GEMINI_ENDPOINTS[0], {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-          body: bodyJson,
-          signal: reqCtrl.signal
-        });
-        clearTimeout(timeoutId);
-        signal.removeEventListener("abort", onUserAbort);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        data = await res.json();
-      } catch (err) {
-        clearTimeout(timeoutId);
-        signal.removeEventListener("abort", onUserAbort);
-        if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-        throw err?.name === "AbortError" ? new Error("Timeout") : err;
+      let lastErr = null;
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        const reqCtrl = new AbortController();
+        const onUserAbort = () => reqCtrl.abort();
+        signal.addEventListener("abort", onUserAbort, { once: true });
+        const timeoutId = setTimeout(() => reqCtrl.abort(), 45000);
+        try {
+          const res = await fetch(GEMINI_ENDPOINTS[0], {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+            body: bodyJson,
+            signal: reqCtrl.signal
+          });
+          clearTimeout(timeoutId);
+          signal.removeEventListener("abort", onUserAbort);
+          if (!res.ok) {
+            const err = new Error(`HTTP ${res.status}`);
+            err.status = res.status;
+            throw err;
+          }
+          data = await res.json();
+          break;
+        } catch (err) {
+          clearTimeout(timeoutId);
+          signal.removeEventListener("abort", onUserAbort);
+          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+          lastErr = err?.name === "AbortError" ? new Error("Timeout") : err;
+          const retryable = !err?.status || [429, 500, 502, 503, 504].includes(err.status) || lastErr.message === "Timeout";
+          if (retryable && attempt < MAX_ATTEMPTS) {
+            const waitMs = RETRY_DELAYS[attempt - 1] || 3000;
+            updateAiProgressUI(state.aiProgress, `เซิร์ฟเวอร์ AI หนาแน่น (${lastErr.message}) — กำลังลองใหม่ (${attempt + 1}/${MAX_ATTEMPTS})...`, true);
+            await new Promise(r => setTimeout(r, waitMs));
+            if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+            continue;
+          }
+          throw lastErr;
+        }
       }
+      if (!data) throw lastErr || new Error("เชื่อมต่อ AI ไม่สำเร็จ");
 
       clearInterval(aiProgressTimer);
       updateAiProgressUI(92, "กำลังพิมพ์ลงกระดาษ A4...", true);
@@ -4327,34 +4349,18 @@ ${text}`;
       drawWriterPaper();
       renderMissingCharsBox();
       updateAiProgressUI(100, "AI จัดระเบียบเรียบร้อย", true);
+      renderWriter();
     } catch (err) {
       clearInterval(aiProgressTimer);
       if (err?.name === "AbortError") return;
       state.aiProcessing = false;
-      state.aiLayoutData = null;
-      state.aiLayoutSourceText = "";
       console.warn("[Laimue AI] Organize failed:", err);
       if (state.editorText === text) {
-        drawWriterPaper();
-        renderMissingCharsBox();
         updateAiProgressUI(0, `AI จัดระเบียบไม่สำเร็จ (${err?.message || "เชื่อมต่อไม่ได้"})`, true);
+        const btn = document.getElementById("aiOrganizeBtn");
+        if (btn) { btn.disabled = false; btn.textContent = "ให้ AI จัดระเบียบ"; }
       }
     }
-  }
-
-  function scheduleAiOrganize(delay = 850) {
-    clearTimeout(aiDebounceTimer);
-    if (!state.aiAutoFormat) return;
-    if (!state.editorText.trim()) {
-      state.aiLayoutData = null;
-      state.aiLayoutSourceText = "";
-      updateAiProgressUI(0, "", false);
-      return;
-    }
-    updateAiProgressUI(8, "รอพิมพ์เสร็จเพื่อจัดระเบียบ...", true);
-    aiDebounceTimer = setTimeout(() => {
-      runAiOrganize(state.editorText);
-    }, delay);
   }
 
   let paperRedrawTimer = null;
@@ -4373,7 +4379,7 @@ ${text}`;
 
   function drawWriterPaper() {
     const p = getActiveProfile();
-    const activeAiBlocks = (state.aiAutoFormat && state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
+    const activeAiBlocks = (state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
       ? state.aiLayoutData
       : null;
     const effectiveText = activeAiBlocks ? aiBlocksToPlainText(activeAiBlocks) : state.editorText;
@@ -4459,7 +4465,7 @@ ${text}`;
   function bindWriterEvents() {
     const doReshuffle = () => {
       state.writerSeed = Math.floor(Math.random() * 1000000) + 1;
-      const activeAiBlocks = (state.aiAutoFormat && state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
+      const activeAiBlocks = (state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
         ? state.aiLayoutData
         : null;
       const effectiveText = activeAiBlocks ? aiBlocksToPlainText(activeAiBlocks) : state.editorText;
@@ -4475,20 +4481,17 @@ ${text}`;
     document.getElementById("printBtn")?.addEventListener("click", exportPdf);
     document.getElementById("toggleControlsBtn")?.addEventListener("click", () => { state.showControls = !state.showControls; renderWriter(); });
 
-    document.getElementById("aiToggleBtn")?.addEventListener("click", () => {
-      state.aiAutoFormat = !state.aiAutoFormat;
-      if (!state.aiAutoFormat) {
-        if (aiAbortController) aiAbortController.abort();
-        clearTimeout(aiDebounceTimer);
-        clearInterval(aiProgressTimer);
-        state.aiProcessing = false;
-        state.aiProgress = 0;
-      }
-      renderWriter();
-      if (state.aiAutoFormat && state.editorText.trim()) scheduleAiOrganize(150);
+    document.getElementById("aiOrganizeBtn")?.addEventListener("click", () => {
+      runAiOrganize(state.editorText);
     });
-    document.getElementById("aiRunNowBtn")?.addEventListener("click", () => {
-      if (state.editorText.trim()) runAiOrganize(state.editorText);
+    document.getElementById("aiClearLayoutBtn")?.addEventListener("click", () => {
+      if (aiAbortController) aiAbortController.abort();
+      clearInterval(aiProgressTimer);
+      state.aiProcessing = false;
+      state.aiLayoutData = null;
+      state.aiLayoutSourceText = "";
+      updateAiProgressUI(0, "", false);
+      renderWriter();
     });
     document.getElementById("aiKeyBtn")?.addEventListener("click", () => {
       const bar = document.getElementById("aiKeyBar");
@@ -4498,17 +4501,18 @@ ${text}`;
       const val = document.getElementById("aiKeyInput")?.value || "";
       setGeminiApiKey(val);
       renderWriter();
-      if (val.trim() && state.editorText.trim()) runAiOrganize(state.editorText);
       showToast(val.trim() ? "บันทึกคีย์ AI และซิงค์แล้ว" : "ล้างคีย์ AI แล้ว");
     });
 
     document.getElementById("writerTextarea")?.addEventListener("input", e => {
       state.editorText = e.target.value;
+      if (state.aiLayoutSourceText && state.aiLayoutSourceText !== state.editorText) {
+        updateAiProgressUI(0, "", false);
+      }
       const stats = document.getElementById("writerStatsText");
       if (stats) stats.textContent = `${Array.from(state.editorText.replace(/\s+/g, "")).length} ตัวอักษร · ${state.lastLayout?.totalPages || 1} หน้า A4`;
       scheduleMetaSave();
       schedulePaperRedraw(state.editorText.length > 400 ? 280 : 120);
-      scheduleAiOrganize(1050);
     });
 
     const fontNumInp = document.getElementById("fontSizeNumberInput");
@@ -4527,10 +4531,7 @@ ${text}`;
         schedulePaperRedraw(90);
       };
       fontNumInp.addEventListener("input", () => applyFontNum(false));
-      fontNumInp.addEventListener("change", () => {
-        applyFontNum(true);
-        if (state.aiAutoFormat && state.editorText.trim()) scheduleAiOrganize(500);
-      });
+      fontNumInp.addEventListener("change", () => applyFontNum(true));
     }
 
     document.querySelectorAll("[data-ink]").forEach(btn => btn.addEventListener("click", () => {
