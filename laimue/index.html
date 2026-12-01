@@ -2794,7 +2794,8 @@
     const preparedBlocks = [];
     for (let bi = 0; bi < blocks.length; bi++) {
       const blk = blocks[bi];
-      const indentPx = Math.min(2, Math.max(0, Number(blk.indent) || 0)) * settings.fontSize * 1.1;
+      const indentPx = Math.min(2, Math.max(0, Number(blk.indent) || 0)) * settings.fontSize * 1.15;
+      const firstLineIndentPx = blk.firstLineIndent ? settings.fontSize * 1.15 : 0;
       const blockMaxLineW = Math.max(100, maxLineW - indentPx);
       const blockAlign = ["left", "center", "right"].includes(blk.align) ? blk.align : settings.textAlign;
 
@@ -2882,15 +2883,17 @@
       let curW = 0;
       for (const wd of wordClusters) {
         const row = rows[rows.length - 1];
+        const rowMaxW = rows.length === 1 ? Math.max(90, blockMaxLineW - firstLineIndentPx) : blockMaxLineW;
         if (wd.isWhitespace && row.length === 0) continue;
-        if (!wd.isWhitespace && row.length > 0 && curW + wd.width > blockMaxLineW) {
+        if (!wd.isWhitespace && row.length > 0 && curW + wd.width > rowMaxW) {
           rows.push([...wd.clusters]);
           curW = wd.width;
-        } else if (!wd.isWhitespace && wd.width > blockMaxLineW && row.length === 0) {
+        } else if (!wd.isWhitespace && wd.width > rowMaxW && row.length === 0) {
           for (const cl of wd.clusters) {
             const cw = clusterWidth(cl);
             const rLast = rows[rows.length - 1];
-            if (rLast.length > 0 && curW + cw > blockMaxLineW) { rows.push([cl]); curW = cw; }
+            const rMax = rows.length === 1 ? Math.max(90, blockMaxLineW - firstLineIndentPx) : blockMaxLineW;
+            if (rLast.length > 0 && curW + cw > rMax) { rows.push([cl]); curW = cw; }
             else { rLast.push(cl); curW += cw; }
           }
         } else {
@@ -2904,11 +2907,12 @@
         type: blk.type || "body",
         rows,
         indentPx,
+        firstLineIndentPx,
         blockMaxLineW,
         blockAlign,
         rowStep: lineStep * Math.max(1, blockMaxScale * 0.96),
         baselineOffset: settings.fontSize * Math.max(1, blockMaxScale) * 1.15,
-        spaceBefore: Math.min(1.8, Math.max(0, Number(blk.spaceBefore) || 0)),
+        spaceBefore: Math.min(2.0, Math.max(0, Number(blk.spaceBefore) || 0)),
         keepWithNext: Boolean(blk.keepWithNext || blk.type === "title" || blk.type === "heading" || blk.type === "subheading"),
         pageBreakBefore: Boolean(blk.pageBreakBefore)
       });
@@ -2954,11 +2958,12 @@
       let extraGap = 0;
       if (curPageRows.length > 0) {
         let autoGap = 0;
-        if (prevPb?.type === "title") autoGap = 0.7 * lineStep;
-        else if (pb.type === "heading" || pb.type === "subheading") autoGap = 0.75 * lineStep;
-        else if (prevPb?.type === "bullet" && pb.type !== "bullet") autoGap = 0.5 * lineStep;
-        else if (pb.type === "bullet") autoGap = 0.2 * lineStep;
-        else if (pb.type === "body" && prevPb?.type === "body") autoGap = 0.35 * lineStep;
+        if (prevPb?.type === "title") autoGap = 1.0 * lineStep;
+        else if (pb.type === "heading" || pb.type === "subheading") autoGap = 1.0 * lineStep;
+        else if (pb.type === "summary") autoGap = 0.75 * lineStep;
+        else if (prevPb?.type === "bullet" && pb.type !== "bullet") autoGap = 0.65 * lineStep;
+        else if (pb.type === "bullet") autoGap = 0.25 * lineStep;
+        else if (pb.type === "body" && prevPb?.type === "body") autoGap = 0.45 * lineStep;
         extraGap = Math.max(pb.spaceBefore * lineStep, autoGap);
       }
 
@@ -2974,13 +2979,15 @@
 
       curY += extraGap;
 
-      for (const row of pb.rows) {
+      for (let ri = 0; ri < pb.rows.length; ri++) {
+        const row = pb.rows[ri];
         if (curPageRows.length > 0 && curY + pb.rowStep > maxContentY) {
           flushPage();
         }
         const lineIdx = totalLineIdx++;
         const baseY = curY + pb.baselineOffset;
-        const startX = paddingX + pb.indentPx;
+        const rowIndent = ri === 0 ? pb.firstLineIndentPx : 0;
+        const startX = paddingX + pb.indentPx + rowIndent;
         let x = startX;
         const glyphs = [];
         const wavePhase = hashFloat(`line:${lineIdx}`, seed) * Math.PI * 2;
@@ -4200,163 +4207,162 @@
 
   const HEADING_PALETTE = ["#1E3A8A", "#6D28D9", "#0F766E", "#0369A1", "#B45309", "#B91C1C"];
 
-  function normalizeAiBlocks(rawBlocks) {
-    if (!Array.isArray(rawBlocks) || rawBlocks.length === 0) return null;
-    const out = [];
-    let headingIdx = 0;
-    for (const b of rawBlocks) {
-      if (!b || typeof b !== "object") continue;
-      const segs = Array.isArray(b.segments)
-        ? b.segments
-        : (typeof b.text === "string" ? [{ text: b.text, color: b.color || null, scale: b.scale }] : []);
-      const cleanSegs = [];
-      const isHeadingType = b.type === "title" || b.type === "heading" || b.type === "subheading";
-      const fallbackHeadingColor = isHeadingType ? HEADING_PALETTE[headingIdx++ % HEADING_PALETTE.length] : null;
-      for (const s of segs) {
-        if (!s || typeof s.text !== "string") continue;
-        let hex = typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color.trim()) ? s.color.trim() : null;
-        if (!hex && fallbackHeadingColor) hex = fallbackHeadingColor;
-        const sc = Math.max(0.88, Math.min(1.3, Number(s.scale) || (b.type === "title" ? 1.24 : b.type === "heading" ? 1.14 : 1)));
-        cleanSegs.push({ text: s.text, color: hex, scale: sc });
-      }
-      if (cleanSegs.length === 0) continue;
-      out.push({
-        type: b.type || "body",
-        align: ["left", "center", "right"].includes(b.align) ? b.align : (b.type === "title" ? "center" : "left"),
-        indent: Math.min(2, Math.max(0, Number(b.indent) || (b.type === "bullet" ? 1 : 0))),
-        spaceBefore: Math.min(1.8, Math.max(0, Number(b.spaceBefore) || (b.type === "heading" ? 0.75 : b.type === "bullet" ? 0.2 : 0.3))),
-        keepWithNext: Boolean(b.keepWithNext || isHeadingType),
-        pageBreakBefore: Boolean(b.pageBreakBefore),
-        segments: cleanSegs
-      });
-    }
-    return out.length > 0 ? out : null;
+  function splitOriginalLinesForAi(text) {
+    // Preserve every original character; only break inline bullets onto separate lines at whitespace
+    const normalized = String(text || "").replace(/[ \t]+(?=(?:•|\*\s|\d+[.)]\s))/g, "\n");
+    return normalized.split("\n");
   }
 
-  function ensureAiPreservesOriginalText(originalText, blocks) {
-    if (!Array.isArray(blocks) || blocks.length === 0) return null;
-    const origCompact = originalText.replace(/\s+/g, "");
-    const aiText = aiBlocksToPlainText(blocks);
-    const aiCompact = aiText.replace(/\s+/g, "");
-    if (!origCompact) return blocks;
-    if (aiCompact === origCompact) return blocks;
-
-    // If AI truncated the tail or dropped >3% of characters, recover verbatim remainder from originalText
-    let matchedOrigPos = 0;
-    let aiPtr = 0;
-    for (let i = 0; i < originalText.length && aiPtr < aiCompact.length; i++) {
-      const ch = originalText[i];
-      if (/\s/.test(ch)) {
-        matchedOrigPos = i + 1;
-        continue;
+  function applyHighlightsToLine(lineText, baseColor, scale, highlights) {
+    if (!Array.isArray(highlights) || highlights.length === 0 || !lineText) {
+      return [{ text: lineText, color: baseColor, scale }];
+    }
+    const ranges = [];
+    for (const h of highlights) {
+      if (!h || typeof h.phrase !== "string" || !h.phrase.trim()) continue;
+      const hex = typeof h.color === "string" && /^#[0-9a-fA-F]{6}$/.test(h.color.trim()) ? h.color.trim() : null;
+      if (!hex) continue;
+      const idx = lineText.indexOf(h.phrase);
+      if (idx !== -1) {
+        ranges.push({ start: idx, end: idx + h.phrase.length, color: hex });
       }
-      if (ch === aiCompact[aiPtr]) {
-        aiPtr++;
-        matchedOrigPos = i + 1;
-      } else {
-        // Allow minor lookahead in aiCompact in case AI inserted a bullet symbol or punctuation
-        const look = aiCompact.indexOf(ch, aiPtr);
-        if (look !== -1 && look - aiPtr <= 6) {
-          aiPtr = look + 1;
-          matchedOrigPos = i + 1;
-        } else {
-          break;
+    }
+    if (ranges.length === 0) return [{ text: lineText, color: baseColor, scale }];
+    ranges.sort((a, b) => a.start - b.start);
+    const segs = [];
+    let pos = 0;
+    for (const r of ranges) {
+      if (r.start < pos) continue;
+      if (r.start > pos) segs.push({ text: lineText.slice(pos, r.start), color: baseColor, scale });
+      segs.push({ text: lineText.slice(r.start, r.end), color: r.color, scale });
+      pos = r.end;
+    }
+    if (pos < lineText.length) segs.push({ text: lineText.slice(pos), color: baseColor, scale });
+    return segs;
+  }
+
+  function buildBlocksFromAiPlan(lines, items) {
+    if (!Array.isArray(lines) || lines.length === 0) return null;
+    const itemByLine = new Map();
+    if (Array.isArray(items)) {
+      for (const it of items) {
+        if (it && typeof it.line === "number" && Number.isInteger(it.line)) {
+          itemByLine.set(it.line, it);
         }
       }
     }
-
-    // If AI dropped significant middle content (matched < 85% of original), keep original lines verbatim
-    if (aiPtr < origCompact.length * 0.85) {
-      return originalText.split("\n").map(line => ({
-        type: "body",
-        align: state.settings.textAlign,
-        indent: 0,
-        spaceBefore: 0,
-        keepWithNext: false,
-        pageBreakBefore: false,
-        segments: [{ text: line, color: null, scale: 1 }]
-      }));
-    }
-
-    // Append any remaining trailing original text so nothing is ever cut off
-    const remainder = originalText.slice(matchedOrigPos).trim();
-    if (remainder) {
-      const extraLines = remainder.split("\n");
-      for (const line of extraLines) {
+    const blocks = [];
+    let headingIdx = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const lineText = lines[i];
+      const trimmed = lineText.trim();
+      if (!trimmed) {
         blocks.push({
           type: "body",
           align: "left",
           indent: 0,
-          spaceBefore: 0,
+          firstLineIndent: false,
+          spaceBefore: 0.4,
           keepWithNext: false,
           pageBreakBefore: false,
-          segments: [{ text: line, color: null, scale: 1 }]
+          segments: [{ text: "", color: null, scale: 1 }]
         });
+        continue;
       }
+      const plan = itemByLine.get(i) || {};
+      const bType = ["title", "heading", "subheading", "bullet", "summary", "body"].includes(plan.type)
+        ? plan.type
+        : (/^(\*|-|•|\d+[.)])\s+/.test(trimmed) ? "bullet" : "body");
+      const isHeading = bType === "title" || bType === "heading" || bType === "subheading";
+      let baseColor = typeof plan.color === "string" && /^#[0-9a-fA-F]{6}$/.test(plan.color.trim()) ? plan.color.trim() : null;
+      if (!baseColor && isHeading) baseColor = HEADING_PALETTE[headingIdx++ % HEADING_PALETTE.length];
+      else if (isHeading && baseColor) headingIdx++;
+      else if (!baseColor && bType === "summary") baseColor = "#B91C1C";
+
+      const scale = Math.max(0.88, Math.min(1.3, Number(plan.scale) || (bType === "title" ? 1.24 : bType === "heading" ? 1.14 : bType === "subheading" ? 1.08 : bType === "summary" ? 1.04 : 1)));
+      const align = ["left", "center", "right"].includes(plan.align) ? plan.align : (bType === "title" ? "center" : "left");
+      const indent = Math.min(2, Math.max(0, Number(plan.indent ?? (bType === "bullet" ? 1 : 0))));
+      const firstLineIndent = Boolean(plan.firstLineIndent ?? (bType === "body" && trimmed.length > 65 && indent === 0));
+      const spaceBefore = Math.min(2.0, Math.max(0, Number(plan.spaceBefore ?? (bType === "heading" ? 1.0 : bType === "summary" ? 0.75 : bType === "bullet" ? 0.25 : 0.45))));
+
+      blocks.push({
+        type: bType,
+        align,
+        indent,
+        firstLineIndent,
+        spaceBefore: blocks.length === 0 ? 0 : spaceBefore,
+        keepWithNext: Boolean(plan.keepWithNext || isHeading),
+        pageBreakBefore: Boolean(plan.pageBreakBefore),
+        segments: applyHighlightsToLine(lineText, baseColor, scale, plan.highlights)
+      });
     }
     return blocks;
   }
 
   function localFallbackOrganize(text) {
-    // Split inline bullets onto separate lines if jammed on one line
-    const normalized = String(text || "").replace(/\s+(?=(?:•|\*\s|\d+[.)]\s))/g, "\n");
-    const lines = normalized.split("\n");
-    const blocks = [];
+    const lines = splitOriginalLinesForAi(text);
+    const items = [];
     let hIdx = 0;
 
     for (let i = 0; i < lines.length; i++) {
-      const raw = lines[i];
-      const trimmed = raw.trim();
+      const trimmed = lines[i].trim();
       if (!trimmed) continue;
       const isBullet = /^(\*|-|•|\d+[.)])\s+/.test(trimmed);
       const isSummaryOrNote = /^(สรุป|หมายเหตุ|\(รวม|รวมทั้งสิ้น|คำตอบ|ข้อควรระวัง|สำคัญ)/.test(trimmed);
-      const isHeading = !isBullet && ((i === 0 && trimmed.length <= 48) || /^(หัวข้อ|เรื่อง|บทที่|ส่วนที่|สรุป\s|ข้อ\s?\d+)/.test(trimmed));
+      const isHeading = !isBullet && !isSummaryOrNote && ((i === 0 && trimmed.length <= 48) || /^(หัวข้อ|เรื่อง|บทที่|ส่วนที่|ข้อ\s?\d+)/.test(trimmed));
 
       if (isHeading) {
         const isTitle = i === 0 && trimmed.length <= 38;
-        const hColor = HEADING_PALETTE[hIdx++ % HEADING_PALETTE.length];
-        blocks.push({
+        items.push({
+          line: i,
           type: isTitle ? "title" : "heading",
           align: isTitle ? "center" : "left",
           indent: 0,
-          spaceBefore: blocks.length > 0 ? 0.75 : 0,
-          keepWithNext: true,
+          firstLineIndent: false,
+          spaceBefore: i > 0 ? 1.0 : 0,
           pageBreakBefore: false,
-          segments: [{ text: raw, color: hColor, scale: isTitle ? 1.24 : 1.14 }]
+          color: HEADING_PALETTE[hIdx++ % HEADING_PALETTE.length],
+          scale: isTitle ? 1.24 : 1.14
         });
       } else if (isBullet) {
-        blocks.push({
+        items.push({
+          line: i,
           type: "bullet",
           align: "left",
           indent: 1,
-          spaceBefore: 0.22,
-          keepWithNext: false,
+          firstLineIndent: false,
+          spaceBefore: 0.25,
           pageBreakBefore: false,
-          segments: [{ text: raw, color: null, scale: 1 }]
+          color: null,
+          scale: 1
         });
       } else if (isSummaryOrNote) {
-        blocks.push({
-          type: "body",
+        items.push({
+          line: i,
+          type: "summary",
           align: "left",
           indent: 0,
-          spaceBefore: 0.55,
-          keepWithNext: false,
+          firstLineIndent: false,
+          spaceBefore: 0.75,
           pageBreakBefore: false,
-          segments: [{ text: raw, color: "#B91C1C", scale: 1.05 }]
+          color: "#B91C1C",
+          scale: 1.05
         });
       } else {
-        blocks.push({
+        items.push({
+          line: i,
           type: "body",
           align: "left",
           indent: 0,
-          spaceBefore: 0.35,
-          keepWithNext: false,
+          firstLineIndent: trimmed.length > 65,
+          spaceBefore: 0.45,
           pageBreakBefore: false,
-          segments: [{ text: raw, color: null, scale: 1 }]
+          color: null,
+          scale: 1
         });
       }
     }
-    return blocks;
+    return buildBlocksFromAiPlan(lines, items);
   }
 
   async function runAiOrganize(text) {
@@ -4377,40 +4383,45 @@
     const signal = aiAbortController.signal;
 
     state.aiProcessing = true;
-    updateAiProgressUI(12, "กำลังส่งข้อความให้ AI วิเคราะห์...", true);
+    updateAiProgressUI(12, "กำลังส่งโครงสร้างบรรทัดให้ AI วิเคราะห์...", true);
 
     aiProgressTimer = setInterval(() => {
       if (!state.aiProcessing) { clearInterval(aiProgressTimer); return; }
       if (state.aiProgress < 84) {
         const step = state.aiProgress < 45 ? 7 : state.aiProgress < 70 ? 4 : 1.5;
         const nextPct = Math.min(84, state.aiProgress + step);
-        const msg = nextPct < 45 ? "AI กำลังวิเคราะห์โครงสร้างข้อความ..." : "AI กำลังจัดบรรทัด หัวข้อ และเลือกสีหมึก...";
+        const msg = nextPct < 45 ? "AI กำลังวิเคราะห์หัวข้อและการเยื้องย่อหน้า..." : "AI กำลังจัดระยะห่าง ขึ้นหน้า A4 และเลือกสี...";
         updateAiProgressUI(nextPct, msg, true);
       }
     }, 180);
 
+    const lines = splitOriginalLinesForAi(text);
+    const numberedLines = lines
+      .map((ln, idx) => (ln.trim() ? `[${idx}] ${ln}` : `[${idx}] <ว่าง>`))
+      .join("\n");
+
     const estLineChars = Math.max(12, Math.round((PAGE_WIDTH - 148) / (state.settings.fontSize * 0.56)));
     const estPageLines = Math.max(5, Math.floor((PAGE_HEIGHT - 112) / (state.settings.fontSize * state.settings.lineHeight)));
 
-    const prompt = `คุณเป็นผู้ช่วยจัดหน้าเอกสารลายมือบนกระดาษ A4 ให้สวยงาม โปร่ง สบายตา เหมือนการจัดหน้าคำตอบของ AI ที่อ่านง่าย ไม่ชิดติดกันเป็นก้อน
-บริบทขนาดกระดาษและตัวอักษรปัจจุบัน:
-- ขนาดตัวอักษร: ${state.settings.fontSize}px (บรรทัดละประมาณ ${estLineChars} ตัวอักษร, หน้า A4 ละประมาณ ${estPageLines} บรรทัด)
+    const prompt = `คุณเป็นนักออกแบบการจัดหน้าเอกสาร A4 ระดับมืออาชีพ
+ให้จัดโครงสร้าง การเยื้อง ระยะห่างบรรทัด การขึ้นหน้า A4 และสีหมึก สำหรับแต่ละหมายเลขบรรทัดด้านล่าง
+บริบท: ขนาดตัวอักษร ${state.settings.fontSize}px (~${estLineChars} ตัวอักษร/บรรทัด, ~${estPageLines} บรรทัด/หน้า A4)
 
-กฎเหล็ก (ห้ามฝ่าฝืน):
-1. ห้ามตัดทอน ห้ามย่อความ ห้ามสรุป และห้ามลบคำ ตัวเลข หรือประโยคใดๆ ออกจากต้นฉบับแม้แต่ตัวเดียว ต้องคงข้อความต้นฉบับไว้ครบถ้วน 100%
-2. จัดระเบียบให้โปร่ง สวยงาม ไม่ชิดติดกันเป็นก้อน:
-   - แยกหัวข้อใหญ่ (title: align "center", scale 1.22), หัวข้อย่อย (heading: scale 1.12, spaceBefore 0.7), รายการย่อย (bullet: indent 1, spaceBefore 0.15), และย่อหน้าเนื้อหา (body: spaceBefore 0.3)
-   - แบ่งช่วงช่องไฟระหว่างหมวดหมู่ให้ชัดเจนด้วย spaceBefore (0.5 ถึง 1.0)
-3. วิเคราะห์การขึ้นหน้าใหม่สำหรับกระดาษ A4: กำหนด "pageBreakBefore": true เฉพาะเมื่อขึ้นบท/หัวข้อใหญ่ใหม่ที่ควรเริ่มหน้าใหม่ให้สวยงาม และกำหนด "keepWithNext": true ให้หัวข้อทุกชนิด
-4. ใส่สีอย่างมีรสนิยมและสมเหตุสมผล (อย่าใส่สีพร่ำเพรื่อในคำที่ไม่สำคัญ):
-   - หัวข้อใหญ่ (title) และหัวข้อย่อย (heading/subheading) **ต้องใส่สีให้โดดเด่นชัดเจนเสมอ** เช่น #1E3A8A (น้ำเงินเข้ม) หรือ #0369A1 (ฟ้าน้ำทะเล)
-   - ผลลัพธ์สุดท้าย ยอดรวมสุทธิ คำตอบหลัก หรือข้อควรระวังสำคัญมาก: ใส่สี #B91C1C (แดงเข้ม) หรือ #0F766E (เขียวหัวเป็ด)
-   - เนื้อหาทั่วไป คำอธิบาย และตัวเลขย่อยธรรมดาในประโยค: **ใช้ null** (สีหมึกหลักของผู้ใช้) ไม่ต้องใส่สี
-5. ตอบกลับเป็น JSON เท่านั้น:
-{"blocks":[{"type":"title|heading|subheading|bullet|body","align":"left|center|right","indent":0,"spaceBefore":0,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับ","color":"#1E3A8A หรือ null","scale":1.0}]}]}
+กฎสำคัญ:
+1. ห้ามแก้ไขหรือแต่งข้อความใหม่ ให้ส่งคืนเฉพาะข้อมูลการจัดวางตามเลขบรรทัด ("line": 0, 1, 2...) เท่านั้น
+2. จัดให้โปร่ง สวยงาม ไม่ติดกันเป็นก้อน มีการเยื้องชัดเจน:
+   - title: หัวเรื่องใหญ่ ("align":"center", "scale":1.24, "spaceBefore":0, "color":"#1E3A8A" หรือสีหลัก)
+   - heading / subheading: หัวข้อ/หมวดหมู่ ("spaceBefore":1.0, "scale":1.14, ต้องใส่ "color" ที่สร้างสรรค์และแตกต่างกันตามหมวด เช่น #1E3A8A, #6D28D9, #0F766E, #0369A1, #B45309)
+   - bullet: รายการย่อย ("indent":1 หรือ 2 สำหรับข้อย่อยซ้อน, "spaceBefore":0.25, "color":null)
+   - body: เนื้อหาทั่วไป (ย่อหน้าที่ยาวให้ "firstLineIndent":true เพื่อเยื้องบรรทัดแรกแบบหนังสือ, "spaceBefore":0.45, "color":null)
+   - summary: บรรทัดสรุป/ยอดรวมสำคัญ/คำเตือน ("spaceBefore":0.75, "color":"#B91C1C" หรือ "#0F766E", "scale":1.04)
+3. การขึ้นหน้าใหม่ A4: ใส่ "pageBreakBefore":true เฉพาะเมื่อขึ้นบท/หัวข้อใหญ่ใหม่ที่เหมาะกับการขึ้นหน้าใหม่
+4. "highlights": ใส่ได้เฉพาะคำหรือวลีสำคัญสั้นๆ ที่มีอยู่จริงตรงตัวในบรรทัดนั้น (ถ้าไม่จำเป็นไม่ต้องใส่)
+5. ตอบเป็น JSON เท่านั้น:
+{"items":[{"line":0,"type":"title|heading|subheading|bullet|body|summary","align":"left|center|right","indent":0,"firstLineIndent":false,"spaceBefore":0.5,"pageBreakBefore":false,"color":"#1E3A8A หรือ null","scale":1.0,"highlights":[{"phrase":"คำตรงตัวในบรรทัด","color":"#B91C1C"}]}]}
 
-ข้อความต้นฉบับ:
-${text}`;
+รายการบรรทัด:
+${numberedLines}`;
 
     const bodyJson = JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
@@ -4452,14 +4463,15 @@ ${text}`;
       if (!data) throw lastErr || new Error("Gemini API unavailable");
 
       clearInterval(aiProgressTimer);
-      updateAiProgressUI(92, "กำลังจัดวางลงกระดาษลายมือ...", true);
+      updateAiProgressUI(92, "กำลังจัดวางลงกระดาษ A4...", true);
 
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
       const parsed = extractAiJson(rawText);
-      const candidateBlocks = Array.isArray(parsed) ? parsed : parsed?.blocks;
-      const rawBlocks = normalizeAiBlocks(candidateBlocks);
-      const blocks = ensureAiPreservesOriginalText(text, rawBlocks);
-      if (!blocks) throw new Error("รูปแบบผลลัพธ์ AI ไม่ถูกต้อง");
+      const items = Array.isArray(parsed) ? parsed : (parsed?.items || parsed?.blocks);
+      if (!Array.isArray(items) || items.length === 0) throw new Error("รูปแบบผลลัพธ์ AI ไม่ถูกต้อง");
+
+      const blocks = buildBlocksFromAiPlan(lines, items);
+      if (!blocks) throw new Error("ไม่สามารถจัดวางข้อมูลได้");
 
       if (state.editorText !== text) return;
       state.aiLayoutData = blocks;
@@ -4467,7 +4479,7 @@ ${text}`;
       state.aiProcessing = false;
       drawWriterPaper();
       renderMissingCharsBox();
-      updateAiProgressUI(100, "AI จัดระเบียบและใส่สีเรียบร้อย", true);
+      updateAiProgressUI(100, "AI จัดระเบียบตรงตามต้นฉบับเรียบร้อย", true);
     } catch (err) {
       clearInterval(aiProgressTimer);
       if (err?.name === "AbortError") return;
