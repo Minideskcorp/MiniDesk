@@ -2877,13 +2877,14 @@
       if (bi < blocks.length - 1) globalIdx++;
 
       preparedBlocks.push({
+        type: blk.type || "body",
         rows,
         indentPx,
         blockMaxLineW,
         blockAlign,
         rowStep: lineStep * Math.max(1, blockMaxScale * 0.96),
         baselineOffset: settings.fontSize * Math.max(1, blockMaxScale) * 1.15,
-        spaceBefore: Math.min(1.5, Math.max(0, Number(blk.spaceBefore) || 0)),
+        spaceBefore: Math.min(1.8, Math.max(0, Number(blk.spaceBefore) || 0)),
         keepWithNext: Boolean(blk.keepWithNext || blk.type === "title" || blk.type === "heading" || blk.type === "subheading"),
         pageBreakBefore: Boolean(blk.pageBreakBefore)
       });
@@ -2922,10 +2923,20 @@
 
     for (let bi = 0; bi < preparedBlocks.length; bi++) {
       const pb = preparedBlocks[bi];
+      const prevPb = bi > 0 ? preparedBlocks[bi - 1] : null;
       if (pb.pageBreakBefore && curPageRows.length > 0) {
         flushPage();
       }
-      let extraGap = (curPageRows.length > 0 && pb.spaceBefore > 0) ? pb.spaceBefore * lineStep : 0;
+      let extraGap = 0;
+      if (curPageRows.length > 0) {
+        let autoGap = 0;
+        if (prevPb?.type === "title") autoGap = 0.5 * lineStep;
+        else if (pb.type === "heading" || pb.type === "subheading") autoGap = 0.65 * lineStep;
+        else if (prevPb?.type === "bullet" && pb.type !== "bullet") autoGap = 0.45 * lineStep;
+        else if (pb.type === "bullet") autoGap = 0.14 * lineStep;
+        else if (pb.type === "body" && prevPb?.type === "body") autoGap = 0.25 * lineStep;
+        extraGap = Math.max(pb.spaceBefore * lineStep, autoGap);
+      }
 
       // Prevent orphaned headings at bottom of A4 page
       if (pb.keepWithNext && curPageRows.length > 0) {
@@ -4148,7 +4159,9 @@
       const cleanSegs = [];
       for (const s of segs) {
         if (!s || typeof s.text !== "string") continue;
-        const hex = typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color.trim()) ? s.color.trim() : null;
+        let hex = typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color.trim()) ? s.color.trim() : null;
+        if (!hex && (b.type === "title" || b.type === "heading")) hex = "#1E3A8A";
+        else if (!hex && b.type === "subheading") hex = "#0369A1";
         const sc = Math.max(0.88, Math.min(1.3, Number(s.scale) || (b.type === "title" ? 1.22 : b.type === "heading" ? 1.12 : 1)));
         cleanSegs.push({ text: s.text, color: hex, scale: sc });
       }
@@ -4233,69 +4246,58 @@
   function localFallbackOrganize(text) {
     const lines = String(text || "").split("\n");
     const blocks = [];
-    const numUnitRe = /(\d[\d,]*(?:\.\d+)?(?:\s*(?:%|บาท|กม\.|ซม\.|กก\.|วัน|เดือน|ปี|คน|ชิ้น|ข้อ|หน้า|ครั้ง))?)/g;
-    const splitHighlights = (str, baseColor = null, scale = 1) => {
-      const segs = [];
-      let last = 0;
-      str.replace(numUnitRe, (m, _g, offset) => {
-        if (offset > last) segs.push({ text: str.slice(last, offset), color: baseColor, scale });
-        segs.push({ text: m, color: "#0F766E", scale });
-        last = offset + m.length;
-      });
-      if (last < str.length) segs.push({ text: str.slice(last), color: baseColor, scale });
-      return segs.length > 0 ? segs : [{ text: str, color: baseColor, scale }];
-    };
 
     for (let i = 0; i < lines.length; i++) {
       const raw = lines[i];
       const trimmed = raw.trim();
       if (!trimmed) {
-        blocks.push({ type: "body", align: "left", indent: 0, spaceBefore: 0, keepWithNext: false, pageBreakBefore: false, segments: [{ text: "", color: null, scale: 1 }] });
+        blocks.push({ type: "body", align: "left", indent: 0, spaceBefore: 0.25, keepWithNext: false, pageBreakBefore: false, segments: [{ text: "", color: null, scale: 1 }] });
         continue;
       }
       const isBullet = /^(\*|-|•|\d+[.)])\s+/.test(trimmed);
-      const isSummaryOrNote = /^(สรุป|หมายเหตุ|\(รวม|รวมทั้งสิ้น|ข้อควรระวัง|สำคัญ)/.test(trimmed);
+      const isSummaryOrNote = /^(สรุป|หมายเหตุ|\(รวม|รวมทั้งสิ้น|คำตอบ|ข้อควรระวัง|สำคัญ)/.test(trimmed);
       const isHeading = !isBullet && ((i === 0 && trimmed.length <= 45) || /^(หัวข้อ|เรื่อง|บทที่|ส่วนที่|สรุป\s)/.test(trimmed));
 
       if (isHeading) {
+        const isTitle = i === 0 && trimmed.length <= 36;
         blocks.push({
-          type: i === 0 && trimmed.length <= 36 ? "title" : "heading",
-          align: i === 0 && trimmed.length <= 36 ? "center" : "left",
+          type: isTitle ? "title" : "heading",
+          align: isTitle ? "center" : "left",
           indent: 0,
-          spaceBefore: i > 0 ? 0.4 : 0,
+          spaceBefore: i > 0 ? 0.65 : 0,
           keepWithNext: true,
           pageBreakBefore: false,
-          segments: [{ text: raw, color: "#1E3A8A", scale: i === 0 && trimmed.length <= 36 ? 1.18 : 1.1 }]
+          segments: [{ text: raw, color: "#1E3A8A", scale: isTitle ? 1.22 : 1.12 }]
         });
       } else if (isBullet) {
         blocks.push({
           type: "bullet",
           align: "left",
           indent: 1,
-          spaceBefore: 0,
+          spaceBefore: 0.14,
           keepWithNext: false,
           pageBreakBefore: false,
-          segments: splitHighlights(raw, null, 1)
+          segments: [{ text: raw, color: null, scale: 1 }]
         });
       } else if (isSummaryOrNote) {
         blocks.push({
           type: "body",
           align: "left",
           indent: 0,
-          spaceBefore: 0.25,
+          spaceBefore: 0.45,
           keepWithNext: false,
           pageBreakBefore: false,
-          segments: splitHighlights(raw, "#B91C1C", 1.03)
+          segments: [{ text: raw, color: "#B91C1C", scale: 1.04 }]
         });
       } else {
         blocks.push({
           type: "body",
           align: "left",
           indent: 0,
-          spaceBefore: 0,
+          spaceBefore: 0.2,
           keepWithNext: false,
           pageBreakBefore: false,
-          segments: splitHighlights(raw, null, 1)
+          segments: [{ text: raw, color: null, scale: 1 }]
         });
       }
     }
@@ -4335,23 +4337,22 @@
     const estLineChars = Math.max(12, Math.round((PAGE_WIDTH - 148) / (state.settings.fontSize * 0.56)));
     const estPageLines = Math.max(5, Math.floor((PAGE_HEIGHT - 112) / (state.settings.fontSize * state.settings.lineHeight)));
 
-    const prompt = `คุณเป็นผู้ช่วยจัดระเบียบข้อความระดับมืออาชีพสำหรับเขียนลงกระดาษ A4 ด้วยลายมือ
+    const prompt = `คุณเป็นผู้ช่วยจัดหน้าเอกสารลายมือบนกระดาษ A4 ให้สวยงาม โปร่ง สบายตา เหมือนการจัดหน้าคำตอบของ AI ที่อ่านง่าย ไม่ชิดติดกันเป็นก้อน
 บริบทขนาดกระดาษและตัวอักษรปัจจุบัน:
 - ขนาดตัวอักษร: ${state.settings.fontSize}px (บรรทัดละประมาณ ${estLineChars} ตัวอักษร, หน้า A4 ละประมาณ ${estPageLines} บรรทัด)
-- ปรับการจัดย่อหน้า หัวข้อ และความยาวบล็อกให้สมดุลกับขนาดตัวอักษรนี้
 
 กฎเหล็ก (ห้ามฝ่าฝืน):
 1. ห้ามตัดทอน ห้ามย่อความ ห้ามสรุป และห้ามลบคำ ตัวเลข หรือประโยคใดๆ ออกจากต้นฉบับแม้แต่ตัวเดียว ต้องคงข้อความต้นฉบับไว้ครบถ้วน 100%
-2. จัดระเบียบโครงสร้างและจังหวะบรรทัดให้ลื่นไหล: แยกเป็นหัวข้อใหญ่ (title), หัวข้อย่อย (heading), รายการ (bullet), และเนื้อหา (body) อย่าแบ่ง segment ย่อยกลางคำเดียวกัน
-3. วิเคราะห์การขึ้นหน้าใหม่สำหรับกระดาษ A4: กำหนด "pageBreakBefore": true เมื่อขึ้นบท/หัวข้อใหญ่ใหม่ที่ควรเริ่มหน้าใหม่ให้สวยงาม (อย่าตัดหน้ามั่วกลางประโยค) และกำหนด "keepWithNext": true ให้หัวข้อทุกชนิด
-4. ใส่สีหมึก (hex color) ในจุดสำคัญให้ชัดเจนและหลากหลายมากขึ้นตามความเหมาะสม:
-   - หัวข้อใหญ่/หัวข้อย่อย: #1E3A8A (น้ำเงินเข้ม) หรือ #0369A1 (ฟ้าน้ำทะเล)
-   - คำเตือน ข้อควรระวัง จุดวิกฤต คำสำคัญมาก: #B91C1C (แดงเข้ม)
-   - ตัวเลข เปอร์เซ็นต์ ราคา วันที่ เวลา สถิติ: #0F766E (เขียวหัวเป็ด) หรือ #047857 (เขียวมรกต)
-   - คำศัพท์สำคัญ ชื่อเฉพาะ นิยาม ข้อสรุป: #6D28D9 (ม่วงเข้ม) หรือ #B45309 (อำพันเข้ม)
-   - คำเชื่อม/เนื้อหาปกติทั่วไป: null (ใช้สีหมึกหลักของผู้ใช้)
+2. จัดระเบียบให้โปร่ง สวยงาม ไม่ชิดติดกันเป็นก้อน:
+   - แยกหัวข้อใหญ่ (title: align "center", scale 1.22), หัวข้อย่อย (heading: scale 1.12, spaceBefore 0.7), รายการย่อย (bullet: indent 1, spaceBefore 0.15), และย่อหน้าเนื้อหา (body: spaceBefore 0.3)
+   - แบ่งช่วงช่องไฟระหว่างหมวดหมู่ให้ชัดเจนด้วย spaceBefore (0.5 ถึง 1.0)
+3. วิเคราะห์การขึ้นหน้าใหม่สำหรับกระดาษ A4: กำหนด "pageBreakBefore": true เฉพาะเมื่อขึ้นบท/หัวข้อใหญ่ใหม่ที่ควรเริ่มหน้าใหม่ให้สวยงาม และกำหนด "keepWithNext": true ให้หัวข้อทุกชนิด
+4. ใส่สีอย่างมีรสนิยมและสมเหตุสมผล (อย่าใส่สีพร่ำเพรื่อในคำที่ไม่สำคัญ):
+   - หัวข้อใหญ่ (title) และหัวข้อย่อย (heading/subheading) **ต้องใส่สีให้โดดเด่นชัดเจนเสมอ** เช่น #1E3A8A (น้ำเงินเข้ม) หรือ #0369A1 (ฟ้าน้ำทะเล)
+   - ผลลัพธ์สุดท้าย ยอดรวมสุทธิ คำตอบหลัก หรือข้อควรระวังสำคัญมาก: ใส่สี #B91C1C (แดงเข้ม) หรือ #0F766E (เขียวหัวเป็ด)
+   - เนื้อหาทั่วไป คำอธิบาย และตัวเลขย่อยธรรมดาในประโยค: **ใช้ null** (สีหมึกหลักของผู้ใช้) ไม่ต้องใส่สี
 5. ตอบกลับเป็น JSON เท่านั้น:
-{"blocks":[{"type":"title|heading|bullet|body","align":"left|center|right","indent":0,"spaceBefore":0,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับ","color":"#1E3A8A หรือ null","scale":1.0}]}]}
+{"blocks":[{"type":"title|heading|subheading|bullet|body","align":"left|center|right","indent":0,"spaceBefore":0,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับ","color":"#1E3A8A หรือ null","scale":1.0}]}]}
 
 ข้อความต้นฉบับ:
 ${text}`;
