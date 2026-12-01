@@ -4109,12 +4109,42 @@
     if (bar) bar.style.width = `${state.aiProgress}%`;
   }
 
+  function extractAiJson(raw) {
+    if (!raw || typeof raw !== "string") return null;
+    let s = raw.trim();
+    if (s.startsWith("```")) {
+      s = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    }
+    try { return JSON.parse(s); } catch (_) {}
+    const first = s.indexOf("{");
+    const last = s.lastIndexOf("}");
+    if (first !== -1 && last > first) {
+      const sub = s.slice(first, last + 1);
+      try { return JSON.parse(sub); } catch (_) {}
+    }
+    // Recover partial blocks if output was truncated mid-JSON
+    const blocksStart = s.indexOf('"blocks"');
+    const arrStart = blocksStart !== -1 ? s.indexOf("[", blocksStart) : s.indexOf("[");
+    if (arrStart !== -1) {
+      let cut = s.length;
+      while (cut > arrStart + 2) {
+        cut = s.lastIndexOf("}", cut - 1);
+        if (cut <= arrStart) break;
+        const candidate = (blocksStart !== -1 ? `{"blocks":${s.slice(arrStart, cut + 1)}]}` : `${s.slice(arrStart, cut + 1)}]}`);
+        try { return JSON.parse(candidate); } catch (_) {}
+      }
+    }
+    return null;
+  }
+
   function normalizeAiBlocks(rawBlocks) {
     if (!Array.isArray(rawBlocks) || rawBlocks.length === 0) return null;
     const out = [];
     for (const b of rawBlocks) {
       if (!b || typeof b !== "object") continue;
-      const segs = Array.isArray(b.segments) ? b.segments : [];
+      const segs = Array.isArray(b.segments)
+        ? b.segments
+        : (typeof b.text === "string" ? [{ text: b.text, color: b.color || null, scale: b.scale }] : []);
       const cleanSegs = [];
       for (const s of segs) {
         if (!s || typeof s.text !== "string") continue;
@@ -4284,10 +4314,11 @@ ${text}`;
       updateAiProgressUI(92, "กำลังจัดวางลงกระดาษลายมือ...", true);
 
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      const parsed = JSON.parse(rawText);
-      const rawBlocks = normalizeAiBlocks(parsed?.blocks);
+      const parsed = extractAiJson(rawText);
+      const candidateBlocks = Array.isArray(parsed) ? parsed : parsed?.blocks;
+      const rawBlocks = normalizeAiBlocks(candidateBlocks);
       const blocks = ensureAiPreservesOriginalText(text, rawBlocks);
-      if (!blocks) throw new Error("Invalid AI layout");
+      if (!blocks) throw new Error("รูปแบบผลลัพธ์ AI ไม่ถูกต้อง");
 
       if (state.editorText !== text) return;
       state.aiLayoutData = blocks;
@@ -4301,7 +4332,7 @@ ${text}`;
       if (err?.name === "AbortError") return;
       state.aiProcessing = false;
       console.warn("[Laimue AI] Organize failed:", err);
-      updateAiProgressUI(0, "จัดระเบียบไม่สำเร็จ — แสดงข้อความปกติ", true);
+      updateAiProgressUI(0, `จัดระเบียบไม่สำเร็จ (${err?.message || "เชื่อมต่อไม่ได้"}) — แสดงข้อความปกติ`, true);
     }
   }
 
