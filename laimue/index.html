@@ -2756,7 +2756,7 @@
       return w;
     };
 
-    const blocks = Array.isArray(aiBlocks) && aiBlocks.length > 0
+    const rawBlocks = Array.isArray(aiBlocks) && aiBlocks.length > 0
       ? aiBlocks
       : text.split("\n").map(line => ({
           type: "body",
@@ -2767,6 +2767,28 @@
           pageBreakBefore: false,
           segments: [{ text: line, color: null, scale: 1 }]
         }));
+
+    // Split any segment containing "\n" into separate line blocks so newlines never render as missing glyphs
+    const blocks = [];
+    for (const blk of rawBlocks) {
+      const segs = Array.isArray(blk.segments) && blk.segments.length > 0 ? blk.segments : [{ text: "", color: null, scale: 1 }];
+      const lineGroups = [[]];
+      for (const seg of segs) {
+        const parts = String(seg.text || "").split("\n");
+        for (let pi = 0; pi < parts.length; pi++) {
+          if (pi > 0) lineGroups.push([]);
+          lineGroups[lineGroups.length - 1].push({ text: parts[pi], color: seg.color ?? null, scale: seg.scale ?? 1 });
+        }
+      }
+      lineGroups.forEach((lg, li) => {
+        blocks.push({
+          ...blk,
+          spaceBefore: li === 0 ? blk.spaceBefore : 0,
+          pageBreakBefore: li === 0 ? blk.pageBreakBefore : false,
+          segments: lg
+        });
+      });
+    }
 
     // Pass 1: Build wrapped rows per block
     const preparedBlocks = [];
@@ -2932,11 +2954,11 @@
       let extraGap = 0;
       if (curPageRows.length > 0) {
         let autoGap = 0;
-        if (prevPb?.type === "title") autoGap = 0.5 * lineStep;
-        else if (pb.type === "heading" || pb.type === "subheading") autoGap = 0.65 * lineStep;
-        else if (prevPb?.type === "bullet" && pb.type !== "bullet") autoGap = 0.45 * lineStep;
-        else if (pb.type === "bullet") autoGap = 0.14 * lineStep;
-        else if (pb.type === "body" && prevPb?.type === "body") autoGap = 0.25 * lineStep;
+        if (prevPb?.type === "title") autoGap = 0.7 * lineStep;
+        else if (pb.type === "heading" || pb.type === "subheading") autoGap = 0.75 * lineStep;
+        else if (prevPb?.type === "bullet" && pb.type !== "bullet") autoGap = 0.5 * lineStep;
+        else if (pb.type === "bullet") autoGap = 0.2 * lineStep;
+        else if (pb.type === "body" && prevPb?.type === "body") autoGap = 0.35 * lineStep;
         extraGap = Math.max(pb.spaceBefore * lineStep, autoGap);
       }
 
@@ -3196,29 +3218,47 @@
     }
   }
 
-  function exportPng() {
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 15000);
+  }
+
+  async function exportPng() {
     if (!state.lastLayout?.pages?.length) return;
     const pages = state.lastLayout.pages;
     const dateStr = new Date().toISOString().slice(0, 10);
-    pages.forEach((pg, idx) => {
-      const c = document.createElement("canvas");
-      c.width = PAGE_WIDTH * 2;
-      c.height = PAGE_HEIGHT * 2;
-      const ctx = c.getContext("2d");
-      if (!ctx) return;
-      ctx.scale(2, 2);
-      renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, state.includePaperExport);
-      c.toBlob(blob => {
-        if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = pages.length > 1 ? `laimue-${dateStr}-p${idx + 1}.png` : `laimue-${dateStr}.png`;
-        a.click();
-        URL.revokeObjectURL(url);
-      }, "image/png");
-    });
-    showToast(pages.length > 1 ? `ดาวน์โหลด PNG ${pages.length} หน้า (A4) เรียบร้อยแล้ว` : "ดาวน์โหลด PNG (A4) เรียบร้อยแล้ว");
+    showToast(pages.length > 1 ? `กำลังสร้าง PNG ${pages.length} หน้า...` : "กำลังสร้าง PNG...");
+    try {
+      for (let idx = 0; idx < pages.length; idx++) {
+        const pg = pages[idx];
+        const c = document.createElement("canvas");
+        c.width = PAGE_WIDTH * 2;
+        c.height = PAGE_HEIGHT * 2;
+        const ctx = c.getContext("2d");
+        if (!ctx) continue;
+        ctx.scale(2, 2);
+        renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, state.includePaperExport);
+        const blob = await new Promise(res => c.toBlob(res, "image/png"));
+        if (blob) {
+          triggerBlobDownload(blob, pages.length > 1 ? `laimue-${dateStr}-p${idx + 1}.png` : `laimue-${dateStr}.png`);
+        }
+        if (idx < pages.length - 1) await new Promise(r => setTimeout(r, 350));
+      }
+      playUiSound("complete");
+      showToast(pages.length > 1 ? `ดาวน์โหลด PNG ${pages.length} หน้า (A4) เรียบร้อยแล้ว` : "ดาวน์โหลด PNG (A4) เรียบร้อยแล้ว", "success");
+    } catch (err) {
+      console.warn("[Laimue Export PNG] Failed:", err);
+      showToast("ส่งออก PNG ไม่สำเร็จ", "warning");
+    }
   }
 
   function strokesToSvgPath(strokes, ox, oy, scale) {
@@ -3240,133 +3280,141 @@
     return d.join(" ");
   }
 
-  function exportSvg() {
+  async function exportSvg() {
     if (!state.lastLayout?.pages?.length) return;
     const pages = state.lastLayout.pages;
     const s = state.settings, h = PAGE_HEIGHT;
     const theme = getPaperTheme(s.paperStyle);
     const lw = Math.max(1.2, (s.fontSize / 42) * 2.2 * s.strokeWidthScale);
     const dateStr = new Date().toISOString().slice(0, 10);
+    showToast(pages.length > 1 ? `กำลังสร้าง SVG ${pages.length} หน้า...` : "กำลังสร้าง SVG...");
 
-    pages.forEach((layout, idx) => {
-      const parts = [];
-      if (state.includePaperExport && s.paperStyle !== "transparent") {
-        parts.push(`<rect x="0" y="0" width="${PAGE_WIDTH}" height="${h}" fill="${theme.bg}" />`);
-        if (s.paperStyle === "ruled" || s.paperStyle === "vintage") {
-          if (theme.margin !== "transparent") parts.push(`<line x1="56" y1="0" x2="56" y2="${h}" stroke="${theme.margin}" stroke-width="1.2" />`);
-          const step = s.fontSize * s.lineHeight;
-          const firstY = layout.lineBaselines[0] ?? 80;
-          const startY = firstY - Math.floor(firstY / step) * step;
-          for (let y = startY; y < h - 20; y += step) if (y >= 24) parts.push(`<line x1="24" y1="${y.toFixed(1)}" x2="${PAGE_WIDTH - 24}" y2="${y.toFixed(1)}" stroke="${theme.line}" stroke-width="1" />`);
-        } else if (s.paperStyle === "grid") {
-          for (let x = 0; x <= PAGE_WIDTH; x += 28) parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${h}" stroke="${theme.line}" stroke-width="0.8" />`);
-          for (let y = 0; y <= h; y += 28) parts.push(`<line x1="0" y1="${y}" x2="${PAGE_WIDTH}" y2="${y}" stroke="${theme.line}" stroke-width="0.8" />`);
-        } else if (s.paperStyle === "dots") {
-          for (let x = 24; x < PAGE_WIDTH - 16; x += 26) for (let y = 24; y < h - 16; y += 26) parts.push(`<circle cx="${x}" cy="${y}" r="1.15" fill="${theme.line}" />`);
+    try {
+      for (let idx = 0; idx < pages.length; idx++) {
+        const layout = pages[idx];
+        const parts = [];
+        if (state.includePaperExport && s.paperStyle !== "transparent") {
+          parts.push(`<rect x="0" y="0" width="${PAGE_WIDTH}" height="${h}" fill="${theme.bg}" />`);
+          if (s.paperStyle === "ruled" || s.paperStyle === "vintage") {
+            if (theme.margin !== "transparent") parts.push(`<line x1="56" y1="0" x2="56" y2="${h}" stroke="${theme.margin}" stroke-width="1.2" />`);
+            const step = s.fontSize * s.lineHeight;
+            const firstY = layout.lineBaselines[0] ?? 80;
+            const startY = firstY - Math.floor(firstY / step) * step;
+            for (let y = startY; y < h - 20; y += step) if (y >= 24) parts.push(`<line x1="24" y1="${y.toFixed(1)}" x2="${PAGE_WIDTH - 24}" y2="${y.toFixed(1)}" stroke="${theme.line}" stroke-width="1" />`);
+          } else if (s.paperStyle === "grid") {
+            for (let x = 0; x <= PAGE_WIDTH; x += 28) parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${h}" stroke="${theme.line}" stroke-width="0.8" />`);
+            for (let y = 0; y <= h; y += 28) parts.push(`<line x1="0" y1="${y}" x2="${PAGE_WIDTH}" y2="${y}" stroke="${theme.line}" stroke-width="0.8" />`);
+          } else if (s.paperStyle === "dots") {
+            for (let x = 24; x < PAGE_WIDTH - 16; x += 26) for (let y = 24; y < h - 16; y += 26) parts.push(`<circle cx="${x}" cy="${y}" r="1.15" fill="${theme.line}" />`);
+          }
         }
-      }
-      for (const g of layout.glyphs) {
-        const ink = g.color || s.inkColor;
-        const gLW = lw * (g.scaleMult || 1);
-        if (g.sample) {
-          const path = strokesToSvgPath(g.sample.strokes, g.boxX, g.boxY, g.scale);
-          if (!path) continue;
-          const deg = (g.rotationRad * 180 / Math.PI).toFixed(2);
-          const tf = Math.abs(g.rotationRad) > 0.001 ? ` transform="rotate(${deg} ${g.pivotX.toFixed(1)} ${g.pivotY.toFixed(1)})"` : "";
-          parts.push(`<path d="${path}" fill="none" stroke="${ink}" stroke-width="${gLW.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${tf} />`);
-        } else if (s.fallbackMode !== "placeholder") {
-          const op = s.fallbackMode === "system_faint" ? "0.25" : "0.78";
-          const anchor = (g.role === "above" || g.role === "tone" || g.role === "below") ? "middle" : "start";
-          parts.push(`<text x="${g.fallbackX.toFixed(1)}" y="${g.baselineY.toFixed(1)}" fill="${ink}" fill-opacity="${op}" font-family="Sarabun, Noto Sans Thai, sans-serif" font-size="${Math.round(s.fontSize * (g.scaleMult || 1) * 0.85)}" text-anchor="${anchor}">${esc(g.char)}</text>`);
+        for (const g of layout.glyphs) {
+          const ink = g.color || s.inkColor;
+          const gLW = lw * (g.scaleMult || 1);
+          if (g.sample) {
+            const path = strokesToSvgPath(g.sample.strokes, g.boxX, g.boxY, g.scale);
+            if (!path) continue;
+            const deg = (g.rotationRad * 180 / Math.PI).toFixed(2);
+            const tf = Math.abs(g.rotationRad) > 0.001 ? ` transform="rotate(${deg} ${g.pivotX.toFixed(1)} ${g.pivotY.toFixed(1)})"` : "";
+            parts.push(`<path d="${path}" fill="none" stroke="${ink}" stroke-width="${gLW.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${tf} />`);
+          } else if (s.fallbackMode !== "placeholder") {
+            const op = s.fallbackMode === "system_faint" ? "0.25" : "0.78";
+            const anchor = (g.role === "above" || g.role === "tone" || g.role === "below") ? "middle" : "start";
+            parts.push(`<text x="${g.fallbackX.toFixed(1)}" y="${g.baselineY.toFixed(1)}" fill="${ink}" fill-opacity="${op}" font-family="Sarabun, Noto Sans Thai, sans-serif" font-size="${Math.round(s.fontSize * (g.scaleMult || 1) * 0.85)}" text-anchor="${anchor}">${esc(g.char)}</text>`);
+          }
         }
+        const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_WIDTH}" height="${h}" viewBox="0 0 ${PAGE_WIDTH} ${h}">\n  ${parts.join("\n  ")}\n</svg>`;
+        const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+        triggerBlobDownload(blob, pages.length > 1 ? `laimue-${dateStr}-p${idx + 1}.svg` : `laimue-${dateStr}.svg`);
+        if (idx < pages.length - 1) await new Promise(r => setTimeout(r, 350));
       }
-      const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_WIDTH}" height="${h}" viewBox="0 0 ${PAGE_WIDTH} ${h}">\n  ${parts.join("\n  ")}\n</svg>`;
-      const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = pages.length > 1 ? `laimue-${dateStr}-p${idx + 1}.svg` : `laimue-${dateStr}.svg`;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-    showToast(pages.length > 1 ? `ดาวน์โหลด SVG ${pages.length} หน้า (A4) เรียบร้อยแล้ว` : "ดาวน์โหลด SVG (A4) เรียบร้อยแล้ว");
+      playUiSound("complete");
+      showToast(pages.length > 1 ? `ดาวน์โหลด SVG ${pages.length} หน้า (A4) เรียบร้อยแล้ว` : "ดาวน์โหลด SVG (A4) เรียบร้อยแล้ว", "success");
+    } catch (err) {
+      console.warn("[Laimue Export SVG] Failed:", err);
+      showToast("ส่งออก SVG ไม่สำเร็จ", "warning");
+    }
   }
 
-  function exportPdf() {
+  async function exportPdf() {
     if (!state.lastLayout?.pages?.length) return;
     const pages = state.lastLayout.pages;
-    const wPx = PAGE_WIDTH * 2;
-    const hPx = PAGE_HEIGHT * 2;
-    const pageW = 595.28, pageH = 841.89;
-    const scale = Math.min(pageW / wPx, pageH / hPx);
-    const drawW = (wPx * scale).toFixed(2);
-    const drawH = (hPx * scale).toFixed(2);
-    const drawX = ((pageW - wPx * scale) * 0.5).toFixed(2);
-    const drawY = (pageH - hPx * scale).toFixed(2);
+    showToast(`กำลังสร้าง PDF ${pages.length} หน้า (A4)...`);
+    try {
+      const wPx = PAGE_WIDTH * 2;
+      const hPx = PAGE_HEIGHT * 2;
+      const pageW = 595.28, pageH = 841.89;
+      const scale = Math.min(pageW / wPx, pageH / hPx);
+      const drawW = (wPx * scale).toFixed(2);
+      const drawH = (hPx * scale).toFixed(2);
+      const drawX = ((pageW - wPx * scale) * 0.5).toFixed(2);
+      const drawY = (pageH - hPx * scale).toFixed(2);
 
-    const enc = new TextEncoder();
-    const parts = [];
-    const offsets = [0];
-    let pos = 0;
-    const pushStr = s => { const b = enc.encode(s); parts.push(b); pos += b.length; };
-    const pushBytes = b => { parts.push(b); pos += b.length; };
-    const startObj = id => { offsets[id] = pos; pushStr(`${id} 0 obj\n`); };
+      const enc = new TextEncoder();
+      const parts = [];
+      const offsets = [0];
+      let pos = 0;
+      const pushStr = s => { const b = enc.encode(s); parts.push(b); pos += b.length; };
+      const pushBytes = b => { parts.push(b); pos += b.length; };
+      const startObj = id => { offsets[id] = pos; pushStr(`${id} 0 obj\n`); };
 
-    const kidIds = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
-    pushStr("%PDF-1.4\n");
-    startObj(1); pushStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-    startObj(2); pushStr(`<< /Type /Pages /Kids [${kidIds}] /Count ${pages.length} >>\nendobj\n`);
+      const kidIds = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
+      pushStr("%PDF-1.4\n");
+      startObj(1); pushStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+      startObj(2); pushStr(`<< /Type /Pages /Kids [${kidIds}] /Count ${pages.length} >>\nendobj\n`);
 
-    const c = document.createElement("canvas");
-    c.width = wPx;
-    c.height = hPx;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
+      const c = document.createElement("canvas");
+      c.width = wPx;
+      c.height = hPx;
+      const ctx = c.getContext("2d");
+      if (!ctx) throw new Error("Canvas context unavailable");
 
-    pages.forEach((pg, i) => {
-      const pageObjId = 3 + i * 3;
-      const imgObjId = pageObjId + 1;
-      const contentObjId = pageObjId + 2;
+      for (let i = 0; i < pages.length; i++) {
+        const pg = pages[i];
+        const pageObjId = 3 + i * 3;
+        const imgObjId = pageObjId + 1;
+        const contentObjId = pageObjId + 2;
 
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, wPx, hPx);
-      ctx.scale(2, 2);
-      renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, state.includePaperExport);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, wPx, hPx);
+        ctx.scale(2, 2);
+        renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, state.includePaperExport);
 
-      const dataUrl = c.toDataURL("image/jpeg", 0.94);
-      const binStr = atob(dataUrl.split(",")[1]);
-      const imgBytes = new Uint8Array(binStr.length);
-      for (let j = 0; j < binStr.length; j++) imgBytes[j] = binStr.charCodeAt(j);
+        const dataUrl = c.toDataURL("image/jpeg", 0.92);
+        const binStr = atob(dataUrl.split(",")[1]);
+        const imgBytes = new Uint8Array(binStr.length);
+        for (let j = 0; j < binStr.length; j++) imgBytes[j] = binStr.charCodeAt(j);
 
-      startObj(pageObjId);
-      pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${imgObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`);
+        startObj(pageObjId);
+        pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${imgObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`);
 
-      startObj(imgObjId);
-      pushStr(`<< /Type /XObject /Subtype /Image /Width ${wPx} /Height ${hPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
-      pushBytes(imgBytes);
-      pushStr("\nendstream\nendobj\n");
+        startObj(imgObjId);
+        pushStr(`<< /Type /XObject /Subtype /Image /Width ${wPx} /Height ${hPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
+        pushBytes(imgBytes);
+        pushStr("\nendstream\nendobj\n");
 
-      const contentStream = `q ${drawW} 0 0 ${drawH} ${drawX} ${drawY} cm /Im0 Do Q`;
-      startObj(contentObjId);
-      pushStr(`<< /Length ${contentStream.length} >>\nstream\n${contentStream}\nendstream\nendobj\n`);
-    });
+        const contentStream = `q ${drawW} 0 0 ${drawH} ${drawX} ${drawY} cm /Im0 Do Q`;
+        startObj(contentObjId);
+        pushStr(`<< /Length ${contentStream.length} >>\nstream\n${contentStream}\nendstream\nendobj\n`);
 
-    const totalObjs = 3 + pages.length * 3;
-    const xrefPos = pos;
-    pushStr(`xref\n0 ${totalObjs}\n0000000000 65535 f \n`);
-    for (let i = 1; i < totalObjs; i++) pushStr(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
-    pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+        if (i < pages.length - 1) await new Promise(r => setTimeout(r, 16));
+      }
 
-    const blob = new Blob(parts, { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `laimue-${new Date().toISOString().slice(0, 10)}.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
-    playUiSound("complete");
-    showToast(`ดาวน์โหลด PDF (${pages.length} หน้า A4) เรียบร้อยแล้ว`, "success");
+      const totalObjs = 3 + pages.length * 3;
+      const xrefPos = pos;
+      pushStr(`xref\n0 ${totalObjs}\n0000000000 65535 f \n`);
+      for (let i = 1; i < totalObjs; i++) pushStr(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
+      pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+
+      const blob = new Blob(parts, { type: "application/pdf" });
+      triggerBlobDownload(blob, `laimue-${new Date().toISOString().slice(0, 10)}.pdf`);
+      playUiSound("complete");
+      showToast(`ดาวน์โหลด PDF (${pages.length} หน้า A4) เรียบร้อยแล้ว`, "success");
+    } catch (err) {
+      console.warn("[Laimue Export PDF] Failed:", err);
+      showToast("ส่งออก PDF ไม่สำเร็จ", "warning");
+    }
   }
 
   // ========================================================
@@ -4150,21 +4198,25 @@
     return null;
   }
 
+  const HEADING_PALETTE = ["#1E3A8A", "#6D28D9", "#0F766E", "#0369A1", "#B45309", "#B91C1C"];
+
   function normalizeAiBlocks(rawBlocks) {
     if (!Array.isArray(rawBlocks) || rawBlocks.length === 0) return null;
     const out = [];
+    let headingIdx = 0;
     for (const b of rawBlocks) {
       if (!b || typeof b !== "object") continue;
       const segs = Array.isArray(b.segments)
         ? b.segments
         : (typeof b.text === "string" ? [{ text: b.text, color: b.color || null, scale: b.scale }] : []);
       const cleanSegs = [];
+      const isHeadingType = b.type === "title" || b.type === "heading" || b.type === "subheading";
+      const fallbackHeadingColor = isHeadingType ? HEADING_PALETTE[headingIdx++ % HEADING_PALETTE.length] : null;
       for (const s of segs) {
         if (!s || typeof s.text !== "string") continue;
         let hex = typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color.trim()) ? s.color.trim() : null;
-        if (!hex && (b.type === "title" || b.type === "heading")) hex = "#1E3A8A";
-        else if (!hex && b.type === "subheading") hex = "#0369A1";
-        const sc = Math.max(0.88, Math.min(1.3, Number(s.scale) || (b.type === "title" ? 1.22 : b.type === "heading" ? 1.12 : 1)));
+        if (!hex && fallbackHeadingColor) hex = fallbackHeadingColor;
+        const sc = Math.max(0.88, Math.min(1.3, Number(s.scale) || (b.type === "title" ? 1.24 : b.type === "heading" ? 1.14 : 1)));
         cleanSegs.push({ text: s.text, color: hex, scale: sc });
       }
       if (cleanSegs.length === 0) continue;
@@ -4172,8 +4224,8 @@
         type: b.type || "body",
         align: ["left", "center", "right"].includes(b.align) ? b.align : (b.type === "title" ? "center" : "left"),
         indent: Math.min(2, Math.max(0, Number(b.indent) || (b.type === "bullet" ? 1 : 0))),
-        spaceBefore: Math.min(1.2, Math.max(0, Number(b.spaceBefore) || (b.type === "heading" ? 0.45 : 0))),
-        keepWithNext: Boolean(b.keepWithNext || b.type === "title" || b.type === "heading" || b.type === "subheading"),
+        spaceBefore: Math.min(1.8, Math.max(0, Number(b.spaceBefore) || (b.type === "heading" ? 0.75 : b.type === "bullet" ? 0.2 : 0.3))),
+        keepWithNext: Boolean(b.keepWithNext || isHeadingType),
         pageBreakBefore: Boolean(b.pageBreakBefore),
         segments: cleanSegs
       });
@@ -4246,37 +4298,38 @@
   }
 
   function localFallbackOrganize(text) {
-    const lines = String(text || "").split("\n");
+    // Split inline bullets onto separate lines if jammed on one line
+    const normalized = String(text || "").replace(/\s+(?=(?:•|\*\s|\d+[.)]\s))/g, "\n");
+    const lines = normalized.split("\n");
     const blocks = [];
+    let hIdx = 0;
 
     for (let i = 0; i < lines.length; i++) {
       const raw = lines[i];
       const trimmed = raw.trim();
-      if (!trimmed) {
-        blocks.push({ type: "body", align: "left", indent: 0, spaceBefore: 0.25, keepWithNext: false, pageBreakBefore: false, segments: [{ text: "", color: null, scale: 1 }] });
-        continue;
-      }
+      if (!trimmed) continue;
       const isBullet = /^(\*|-|•|\d+[.)])\s+/.test(trimmed);
       const isSummaryOrNote = /^(สรุป|หมายเหตุ|\(รวม|รวมทั้งสิ้น|คำตอบ|ข้อควรระวัง|สำคัญ)/.test(trimmed);
-      const isHeading = !isBullet && ((i === 0 && trimmed.length <= 45) || /^(หัวข้อ|เรื่อง|บทที่|ส่วนที่|สรุป\s)/.test(trimmed));
+      const isHeading = !isBullet && ((i === 0 && trimmed.length <= 48) || /^(หัวข้อ|เรื่อง|บทที่|ส่วนที่|สรุป\s|ข้อ\s?\d+)/.test(trimmed));
 
       if (isHeading) {
-        const isTitle = i === 0 && trimmed.length <= 36;
+        const isTitle = i === 0 && trimmed.length <= 38;
+        const hColor = HEADING_PALETTE[hIdx++ % HEADING_PALETTE.length];
         blocks.push({
           type: isTitle ? "title" : "heading",
           align: isTitle ? "center" : "left",
           indent: 0,
-          spaceBefore: i > 0 ? 0.65 : 0,
+          spaceBefore: blocks.length > 0 ? 0.75 : 0,
           keepWithNext: true,
           pageBreakBefore: false,
-          segments: [{ text: raw, color: "#1E3A8A", scale: isTitle ? 1.22 : 1.12 }]
+          segments: [{ text: raw, color: hColor, scale: isTitle ? 1.24 : 1.14 }]
         });
       } else if (isBullet) {
         blocks.push({
           type: "bullet",
           align: "left",
           indent: 1,
-          spaceBefore: 0.14,
+          spaceBefore: 0.22,
           keepWithNext: false,
           pageBreakBefore: false,
           segments: [{ text: raw, color: null, scale: 1 }]
@@ -4286,17 +4339,17 @@
           type: "body",
           align: "left",
           indent: 0,
-          spaceBefore: 0.45,
+          spaceBefore: 0.55,
           keepWithNext: false,
           pageBreakBefore: false,
-          segments: [{ text: raw, color: "#B91C1C", scale: 1.04 }]
+          segments: [{ text: raw, color: "#B91C1C", scale: 1.05 }]
         });
       } else {
         blocks.push({
           type: "body",
           align: "left",
           indent: 0,
-          spaceBefore: 0.2,
+          spaceBefore: 0.35,
           keepWithNext: false,
           pageBreakBefore: false,
           segments: [{ text: raw, color: null, scale: 1 }]
@@ -4369,33 +4422,32 @@ ${text}`;
       let lastErr = null;
       for (let ei = 0; ei < GEMINI_ENDPOINTS.length; ei++) {
         const ep = GEMINI_ENDPOINTS[ei];
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const res = await fetch(ep, {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-              body: bodyJson,
-              signal
-            });
-            if (!res.ok) {
-              const err = new Error(`HTTP ${res.status}`);
-              err.status = res.status;
-              throw err;
-            }
-            data = await res.json();
-            break;
-          } catch (err) {
-            if (err?.name === "AbortError") throw err;
-            lastErr = err;
-            if ((err?.status === 503 || err?.status === 429) && attempt === 0) {
-              await new Promise(r => setTimeout(r, 750));
-              if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-              continue;
-            }
-            break;
+        const reqCtrl = new AbortController();
+        const onUserAbort = () => reqCtrl.abort();
+        signal.addEventListener("abort", onUserAbort, { once: true });
+        const timeoutId = setTimeout(() => reqCtrl.abort(), 9500);
+        try {
+          const res = await fetch(ep, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+            body: bodyJson,
+            signal: reqCtrl.signal
+          });
+          clearTimeout(timeoutId);
+          signal.removeEventListener("abort", onUserAbort);
+          if (!res.ok) {
+            const err = new Error(`HTTP ${res.status}`);
+            err.status = res.status;
+            throw err;
           }
+          data = await res.json();
+          break;
+        } catch (err) {
+          clearTimeout(timeoutId);
+          signal.removeEventListener("abort", onUserAbort);
+          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+          lastErr = err?.name === "AbortError" ? new Error("Timeout") : err;
         }
-        if (data) break;
       }
       if (!data) throw lastErr || new Error("Gemini API unavailable");
 
