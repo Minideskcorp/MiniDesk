@@ -403,11 +403,13 @@
       border: 1px solid var(--border-hairline);
       border-radius: var(--radius-md);
       box-shadow: var(--shadow-soft);
-      overflow: hidden;
+      overflow: visible;
     }
+    .library-card { overflow: hidden; }
     .card-header {
       padding: 14px 18px;
       border-bottom: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
       background-color: var(--surface-subtle);
       display: flex;
       align-items: center;
@@ -1156,6 +1158,9 @@
       pointer-events: auto;
       visibility: visible;
     }
+    @media (max-width: 640px) {
+      .color-popover { left: auto; right: 0; }
+    }
     .color-sv-box {
       position: relative;
       width: 100%;
@@ -1378,19 +1383,19 @@
     <div class="container">
       <p class="hero-eyebrow">MINIDESK CREATIVE SUITE</p>
       <h1>Laimue Studio</h1>
-      <p class="hero-subtitle">สตูดิโอบันทึกลายมือสูงสุด 20 แบบต่อตัวอักษร พร้อมระบบสุ่มพิมพ์เสมือนเขียนด้วยมือจริง</p>
+      <p class="hero-subtitle">บันทึกลายมือสูงสุด 20 แบบต่อตัวอักษร พร้อมจัดเรียงเสมือนเขียนจริง</p>
     </div>
   </header>
 
   <!-- Main Workspace Band -->
   <main class="workspace-band">
     <div class="container" id="appRoot">
-      <div style="text-align: center; padding: 60px 0; color: var(--body-secondary); font-size: 14px;">กำลังโหลดสตูดิโอลายมือ...</div>
+      <div style="text-align: center; padding: 60px 0; color: var(--body-secondary); font-size: 14px;">กำลังโหลด...</div>
     </div>
   </main>
 
   <footer class="footer">
-    <div class="container">Laimue Studio · Minidesk Family · บันทึกอัตโนมัติในเครื่อง (IndexedDB)</div>
+    <div class="container">Laimue Studio · Minidesk</div>
   </footer>
 
   <!-- Custom Character Modal -->
@@ -1463,10 +1468,10 @@
         </button>
       </div>
       <div class="modal-body" style="display: flex; flex-direction: column; gap: 12px; font-size: 13.5px; color: var(--ink-body); line-height: 1.6;">
-        <p style="margin: 0;"><strong>1. เขียนบันทึกตัวอักษร (สูงสุด 20 แบบ/ตัว):</strong> เลือกตัวอักษรจากคลังด้านซ้าย มีครบทั้งไทย ก–ฮ, สระ วรรณยุกต์, เลขไทย ๐–๙, อารบิก 0–9, อังกฤษ A–Z / a–z, คณิตศาสตร์ และสัญลักษณ์ หรือกด <em>+ เพิ่มช่อง</em> เองได้</p>
-        <p style="margin: 0;"><strong>2. เขียนให้ต่างกันเล็กน้อย:</strong> ในแต่ละครั้งที่เขียน (1–20) ลองเขียนให้เป็นธรรมชาติต่างกันเล็กน้อย กด <strong>Space</strong> หรือ <strong>Enter</strong> เพื่อบันทึกแล้วล้างกระดานเขียนครั้งถัดไปได้ทันที (<strong>Ctrl+Z</strong> ย้อนเส้น, <strong>Esc</strong> ล้าง)</p>
-        <p style="margin: 0;"><strong>3. สุ่มพิมพ์ไม่ซ้ำเดิม:</strong> ไปที่แท็บ <strong>"พิมพ์เป็นลายมือ"</strong> ระบบจะสุ่มเลือก 1 ใน 20 แบบมาวางเรียงให้โดยหลีกเลี่ยงการใช้แบบซ้ำติดกัน พร้อมปรับสีหมึก หัวปากกา กระดาษ และความไม่สม่ำเสมอได้</p>
-        <p style="margin: 0;"><strong>4. บันทึกถาวร & ส่งออก:</strong> ข้อมูลเก็บในเครื่องอัตโนมัติ (IndexedDB) สามารถสำรองไฟล์ JSON และส่งออกเอกสารเป็น PNG, SVG หรือสั่งพิมพ์ PDF ได้</p>
+        <p style="margin: 0;"><strong>1. บันทึกลายมือ:</strong> เลือกตัวอักษรจากคลังด้านซ้ายหรือกด <em>+ เพิ่มช่อง</em> เพื่อเพิ่มสัญลักษณ์ที่ต้องการ (สูงสุด 20 แบบต่อตัว)</p>
+        <p style="margin: 0;"><strong>2. คีย์ลัด:</strong> กด <strong>Space</strong> หรือ <strong>Enter</strong> เพื่อบันทึก, <strong>Ctrl+Z</strong> ย้อนเส้น, <strong>Esc</strong> ล้างกระดาน</p>
+        <p style="margin: 0;"><strong>3. พิมพ์เอกสาร:</strong> สลับไปยังแท็บ <strong>พิมพ์เป็นลายมือ</strong> เพื่อจัดเรียงข้อความ ปรับสไตล์ปากกา กระดาษ และคลิกตัวอักษรบนหน้ากระดาษเพื่อสลับรูปแบบ</p>
+        <p style="margin: 0;"><strong>4. สำรองข้อมูล & ส่งออก:</strong> บันทึกอัตโนมัติในเครื่อง พร้อมส่งออกเป็นไฟล์ JSON, PNG, SVG และ PDF</p>
       </div>
     </div>
   </div>
@@ -2938,8 +2943,8 @@ English: The quick brown fox jumps over the lazy dog.
           <div class="card-header" style="display: block;">
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
               <div>
-                <h2 class="card-title">คลังตัวอักษรทั้งหมด</h2>
-                <p class="card-subtitle">มีลายมือแล้ว <strong style="color: var(--primary);">${charsWithAny}</strong>/${allChars.length} ตัว · ครบ 20 แบบ <strong style="color: var(--success);">${charsComplete}</strong> ตัว · รวม ${totalSamples} แบบ</p>
+                <h2 class="card-title">คลังตัวอักษร</h2>
+                <p class="card-subtitle">บันทึกแล้ว <strong style="color: var(--primary);">${charsWithAny}</strong>/${allChars.length} · ครบ 20 แบบ <strong style="color: var(--success);">${charsComplete}</strong> ตัว · รวม ${totalSamples} แบบ</p>
               </div>
               <button type="button" class="btn btn-dark btn-sm" onclick="openCustomCharModal()">+ เพิ่มช่อง</button>
             </div>
@@ -2999,7 +3004,7 @@ English: The quick brown fox jumps over the lazy dog.
                     <span class="role-pill">${ROLE_BADGE_TEXT[curCharObj.role] || ROLE_BADGE_TEXT.base}</span>
                     ${curCharObj.isCustom ? `<button type="button" id="delCustomCharBtn" style="background: none; border: none; padding: 0; font-size: 12px; color: var(--accent-red); cursor: pointer;">ลบช่องนี้</button>` : ""}
                   </div>
-                  <p style="margin: 3px 0 0; font-size: 12px; color: var(--body-secondary);">${esc(curCharObj.hint || "เขียนตามเส้นบรรทัดได้ตามธรรมชาติ ทั้ง 20 ครั้งเขียนให้ต่างกันเล็กน้อยเพื่อให้เวลาพิมพ์ดูสมจริง")}</p>
+                  <p style="margin: 3px 0 0; font-size: 12px; color: var(--body-secondary);">${esc(curCharObj.hint || "เขียนให้มีความแตกต่างเล็กน้อยในแต่ละครั้ง")}</p>
                 </div>
               </div>
               <div style="display: flex; align-items: center; gap: 6px;">
@@ -3025,7 +3030,7 @@ English: The quick brown fox jumps over the lazy dog.
 
                 <div class="pad-frame" id="padFrame" style="width: min(100%, ${state.padSize}px); aspect-ratio: 1 / 1;">
                   <canvas class="pad-canvas" id="studioPadCanvas"></canvas>
-                  <div class="pad-hint-pill" id="padHintPill">ลากเส้นด้วยเมาส์ ปากกา หรือนิ้ว</div>
+                  <div class="pad-hint-pill" id="padHintPill">เขียนในกรอบ</div>
                   <div id="padResizeBadge" class="font-mono-code" style="display: none; pointer-events: none; position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.82); color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 6px;">${state.padSize} × ${state.padSize} px</div>
                   ${samples.length >= MAX_SAMPLES ? `<div class="pad-complete-pill">ครบ ${MAX_SAMPLES} ครั้งแล้ว</div>` : ""}
                   <button type="button" class="pad-resize-handle" id="padResizeHandle" title="ลากมุมเพื่อปรับขนาด">
@@ -3051,10 +3056,10 @@ English: The quick brown fox jumps over the lazy dog.
 
                 <div style="width: 100%; max-width: 440px; margin-top: 10px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--body-secondary);">
                   <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
-                    <input type="checkbox" id="autoClearChk" ${state.autoClear ? "checked" : ""} style="accent-color: var(--primary);"> บันทึกล้างอัตโนมัติ (Space/Enter)
+                    <input type="checkbox" id="autoClearChk" ${state.autoClear ? "checked" : ""}> ล้างอัตโนมัติ (Space/Enter)
                   </label>
                   <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
-                    <input type="checkbox" id="autoAdvanceChk" ${state.autoAdvance ? "checked" : ""} style="accent-color: var(--primary);"> ครบ 20 แล้วข้ามตัวถัดไป
+                    <input type="checkbox" id="autoAdvanceChk" ${state.autoAdvance ? "checked" : ""}> ข้ามตัวถัดไปเมื่อครบ 20
                   </label>
                 </div>
               </div>
@@ -3338,8 +3343,8 @@ English: The quick brown fox jumps over the lazy dog.
                 <label for="writerTextarea" style="font-size: 13.5px; font-weight: 700; color: var(--ink-strong);">พิมพ์ข้อความที่นี่</label>
                 <span class="font-mono-code" id="writerStatsText" style="font-size: 11px; color: var(--muted);">${charCount} ตัวอักษร · ${layout.lineCount} บรรทัด</span>
               </div>
-              <textarea id="writerTextarea" class="field-textarea" placeholder="พิมพ์ภาษาไทย ภาษาอังกฤษ ตัวเลขไทย อารบิก หรือเครื่องหมายต่างๆ ได้เลย...">${esc(state.editorText)}</textarea>
-              <p style="margin: 8px 0 0; font-size: 11.5px; color: var(--body-secondary);">เคล็ดลับ: คลิกที่ตัวอักษรบนหน้ากระดาษฝั่งขวาเพื่อสลับดูลายมือแบบอื่น หรือคลิกตัวที่ยังไม่มีลายมือเพื่อไปเขียนทันที</p>
+              <textarea id="writerTextarea" class="field-textarea" placeholder="พิมพ์ข้อความ...">${esc(state.editorText)}</textarea>
+              <p style="margin: 8px 0 0; font-size: 11.5px; color: var(--body-secondary);">คลิกที่ตัวอักษรบนหน้ากระดาษเพื่อสลับรูปแบบลายมือ</p>
             </div>
           </div>
 
@@ -3347,7 +3352,7 @@ English: The quick brown fox jumps over the lazy dog.
 
           ${state.showControls ? `
             <div class="card">
-              <div class="card-header"><h3 class="card-title">ปรับสไตล์ปากกา กระดาษ และความสมจริง</h3></div>
+              <div class="card-header"><h3 class="card-title">การตั้งค่าการเขียน</h3></div>
               <div class="card-body" style="display: flex; flex-direction: column; gap: 14px;">
                 <div>
                   <div style="font-size: 12px; font-weight: 600; color: var(--body-secondary); margin-bottom: 8px;">สีหมึก</div>
@@ -3420,8 +3425,8 @@ English: The quick brown fox jumps over the lazy dog.
               <canvas id="writerPaperCanvas" title="คลิกที่ตัวอักษรเพื่อสลับแบบลายมืออื่น"></canvas>
             </div>
             <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--body-secondary);">
-              <span id="usedVariationsText">ใช้ชุดลายมือหลากหลายแล้ว <strong>${layout.usedVariationsCount}</strong> แบบในหน้านี้</span>
-              <button type="button" id="reshuffleBottomBtn" style="background: none; border: none; color: var(--primary); font-weight: 600; cursor: pointer;">สุ่มตำแหน่งลายมือใหม่อีกรอบ</button>
+              <span id="usedVariationsText">ใช้ลายมือ ${layout.usedVariationsCount} แบบในหน้านี้</span>
+              <button type="button" id="reshuffleBottomBtn" style="background: none; border: none; color: var(--primary); font-weight: 600; cursor: pointer;">สุ่มใหม่</button>
             </div>
           </div>
         </div>
@@ -3462,7 +3467,7 @@ English: The quick brown fox jumps over the lazy dog.
     const stats = document.getElementById("writerStatsText");
     if (stats) stats.textContent = `${Array.from(state.editorText.replace(/\s+/g, "")).length} ตัวอักษร · ${layout.lineCount} บรรทัด`;
     const used = document.getElementById("usedVariationsText");
-    if (used) used.innerHTML = `ใช้ชุดลายมือหลากหลายแล้ว <strong>${layout.usedVariationsCount}</strong> แบบในหน้านี้`;
+    if (used) used.textContent = `ใช้ลายมือ ${layout.usedVariationsCount} แบบในหน้านี้`;
   }
 
   function renderMissingCharsBox() {
@@ -3473,8 +3478,8 @@ English: The quick brown fox jumps over the lazy dog.
     box.innerHTML = `
       <div class="card" style="background-color: var(--accent-amber-tint); border-color: rgba(232, 157, 1, 0.35);">
         <div class="card-body" style="padding: 14px 16px;">
-          <div style="font-size: 12.5px; font-weight: 700; color: #78350F;">มี ${missing.length} ตัวอักษรในข้อความนี้ที่ยังไม่ได้บันทึกลายมือ</div>
-          <div style="font-size: 11.5px; color: #92400E; margin-top: 2px;">คลิกตัวอักษรด้านล่างเพื่อกระโดดไปเขียนบันทึกได้ทันที:</div>
+          <div style="font-size: 12.5px; font-weight: 700; color: #78350F;">ตัวอักษรที่ยังไม่มีลายมือ (${missing.length})</div>
+          <div style="font-size: 11.5px; color: #92400E; margin-top: 2px;">เลือกเพื่อบันทึกทันที:</div>
           <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
             ${missing.map(ch => `<button type="button" class="btn btn-secondary btn-sm" data-jump-char="${esc(ch)}">${esc(ch)}</button>`).join("")}
           </div>
