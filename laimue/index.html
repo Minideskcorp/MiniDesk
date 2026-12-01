@@ -4008,12 +4008,20 @@ English: The quick brown fox jumps over the lazy dog.
           : `<button type="button" class="btn btn-primary btn-sm" id="laimueSignInBtn">เข้าสู่ระบบ Google</button>`}
       </div>
 
-      <div style="padding: 14px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline);">
+      <div id="backupDropZone" style="padding: 14px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px dashed var(--hairline); transition: border-color 0.15s ease, background-color 0.15s ease;">
         <div style="font-size: 12.5px; font-weight: 700; color: var(--ink-strong); margin-bottom: 10px;">สำรองข้อมูล (JSON)</div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
           <button type="button" class="btn btn-dark btn-sm" id="exportProfileJsonBtn">ส่งออก "${esc(active.name)}"</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="importProfileJsonBtn">นำเข้าจากไฟล์ JSON</button>
-          <input type="file" id="importJsonFileInput" accept=".json,application/json" style="display: none;">
+          <button type="button" class="btn btn-secondary btn-sm" id="importProfileJsonBtn">นำเข้าไฟล์ JSON</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="togglePasteImportBtn">วางลิงก์ Drive / JSON</button>
+          <input type="file" id="importJsonFileInput" accept=".json,application/json,text/plain,text/json,application/octet-stream,*/*" style="display: none;">
+        </div>
+        <div id="pasteImportBox" style="display: none; margin-top: 10px; gap: 8px; flex-direction: column;">
+          <textarea id="pasteImportInput" class="field-textarea" style="min-height: 76px; font-size: 12px;" placeholder="วางลิงก์ Google Drive หรือข้อความ JSON..."></textarea>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; align-items: center;">
+            <a id="driveDirectDlLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="display: none; text-decoration: none;">ดาวน์โหลดจาก Drive</a>
+            <button type="button" class="btn btn-primary btn-sm" id="confirmPasteImportBtn">นำเข้า</button>
+          </div>
         </div>
         <p id="importProfileError" style="margin: 8px 0 0; font-size: 12px; color: var(--accent-red); display: none;"></p>
       </div>
@@ -4066,39 +4074,136 @@ English: The quick brown fox jumps over the lazy dog.
       showToast("ส่งออกไฟล์สำรอง JSON เรียบร้อยแล้ว");
     });
 
+    const readFileTextSafe = file => new Promise((resolve, reject) => {
+      if (typeof file.text === "function") {
+        file.text().then(resolve).catch(() => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("ไม่สามารถอ่านไฟล์จากอุปกรณ์ได้"));
+          reader.readAsText(file, "utf-8");
+        });
+      } else {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("ไม่สามารถอ่านไฟล์จากอุปกรณ์ได้"));
+        reader.readAsText(file, "utf-8");
+      }
+    });
+
+    const importProfileFromRawText = async rawText => {
+      const clean = String(rawText || "").replace(/^\uFEFF/, "").trim();
+      if (!clean) throw new Error("ไม่พบข้อมูลในไฟล์");
+      const parsed = JSON.parse(clean);
+      const src = parsed.profile || parsed;
+      if (!src || typeof src !== "object" || !src.samplesByChar) {
+        throw new Error("รูปแบบไฟล์ JSON ไม่ถูกต้อง");
+      }
+      const cleanSamples = {};
+      for (const [ch, list] of Object.entries(src.samplesByChar)) {
+        if (!Array.isArray(list)) continue;
+        cleanSamples[ch] = list
+          .filter(s => s && Array.isArray(s.strokes) && s.strokes.length > 0)
+          .map((s, idx) => ({
+            ...s,
+            id: typeof s.id === "string" && s.id ? s.id : `smp_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+            bounds: s.bounds && typeof s.bounds.width === "number" ? s.bounds : computeBounds(s.strokes)
+          }));
+      }
+      const np = {
+        id: `profile_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: typeof src.name === "string" && src.name.trim() ? src.name.trim() : "ลายมือที่นำเข้า",
+        createdAt: src.createdAt || Date.now(),
+        updatedAt: Date.now(),
+        samplesByChar: cleanSamples,
+        customCharacters: Array.isArray(src.customCharacters) ? src.customCharacters.filter(c => c && typeof c.char === "string" && c.char.length > 0) : []
+      };
+      await dbSaveProfile(np);
+      state.profiles.push(np);
+      state.activeProfileId = np.id;
+      scheduleMetaSave();
+      closeModal("profileModal");
+      renderApp();
+      playUiSound("complete");
+      showToast(`นำเข้า "${np.name}" สำเร็จ`, "success");
+    };
+
     document.getElementById("importProfileJsonBtn")?.addEventListener("click", () => document.getElementById("importJsonFileInput")?.click());
     document.getElementById("importJsonFileInput")?.addEventListener("change", async e => {
       const f = e.target.files?.[0];
       if (!f) return;
       const err = document.getElementById("importProfileError");
+      if (err) err.style.display = "none";
       try {
-        const parsed = JSON.parse(await f.text());
-        const src = parsed.profile || parsed;
-        if (!src || typeof src !== "object" || !src.samplesByChar) throw new Error("ไฟล์ JSON ไม่ใช่รูปแบบข้อมูลลายมือของ Laimue");
-        const cleanSamples = {};
-        for (const [ch, list] of Object.entries(src.samplesByChar)) {
-          if (Array.isArray(list)) cleanSamples[ch] = list.filter(s => s && Array.isArray(s.strokes) && s.bounds && typeof s.id === "string");
-        }
-        const np = {
-          id: `profile_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          name: typeof src.name === "string" && src.name.trim() ? src.name : "ลายมือที่นำเข้า",
-          createdAt: src.createdAt || Date.now(),
-          updatedAt: Date.now(),
-          samplesByChar: cleanSamples,
-          customCharacters: Array.isArray(src.customCharacters) ? src.customCharacters.filter(c => c && typeof c.char === "string" && c.char.length > 0) : []
-        };
-        await dbSaveProfile(np);
-        state.profiles.push(np);
-        state.activeProfileId = np.id;
-        scheduleMetaSave();
-        closeModal("profileModal");
-        renderApp();
-        playUiSound("complete");
-        showToast(`นำเข้าโปรไฟล์ "${np.name}" สำเร็จ`, "success");
+        await importProfileFromRawText(await readFileTextSafe(f));
       } catch (ex) {
         playUiSound("error");
         if (err) { err.textContent = ex.message || "นำเข้าไฟล์ไม่สำเร็จ"; err.style.display = "block"; }
       } finally { e.target.value = ""; }
+    });
+
+    const dropZone = document.getElementById("backupDropZone");
+    if (dropZone) {
+      dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.style.borderColor = "var(--primary)"; dropZone.style.backgroundColor = "var(--primary-tint-hover)"; });
+      dropZone.addEventListener("dragleave", () => { dropZone.style.borderColor = "var(--hairline)"; dropZone.style.backgroundColor = "var(--surface-subtle)"; });
+      dropZone.addEventListener("drop", async e => {
+        e.preventDefault();
+        dropZone.style.borderColor = "var(--hairline)";
+        dropZone.style.backgroundColor = "var(--surface-subtle)";
+        const f = e.dataTransfer?.files?.[0];
+        if (!f) return;
+        const err = document.getElementById("importProfileError");
+        if (err) err.style.display = "none";
+        try {
+          await importProfileFromRawText(await readFileTextSafe(f));
+        } catch (ex) {
+          playUiSound("error");
+          if (err) { err.textContent = ex.message || "นำเข้าไฟล์ไม่สำเร็จ"; err.style.display = "block"; }
+        }
+      });
+    }
+
+    document.getElementById("togglePasteImportBtn")?.addEventListener("click", () => {
+      const box = document.getElementById("pasteImportBox");
+      if (!box) return;
+      const show = box.style.display === "none";
+      box.style.display = show ? "flex" : "none";
+      if (show) document.getElementById("pasteImportInput")?.focus();
+    });
+
+    document.getElementById("confirmPasteImportBtn")?.addEventListener("click", async () => {
+      const inp = document.getElementById("pasteImportInput");
+      const err = document.getElementById("importProfileError");
+      const dlBtn = document.getElementById("driveDirectDlLink");
+      const val = (inp?.value || "").trim();
+      if (err) err.style.display = "none";
+      if (dlBtn) dlBtn.style.display = "none";
+      if (!val) { playUiSound("error"); shakeInvalid(inp); return; }
+
+      const driveMatch = val.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || val.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (driveMatch) {
+        const dlUrl = `https://drive.google.com/uc?export=download&id=${driveMatch[1]}`;
+        try {
+          const resp = await fetch(dlUrl);
+          if (!resp.ok) throw new Error("Drive CORS");
+          await importProfileFromRawText(await resp.text());
+        } catch (_) {
+          playUiSound("error");
+          if (dlBtn) { dlBtn.href = dlUrl; dlBtn.style.display = "inline-flex"; }
+          if (err) {
+            err.textContent = "Google Drive ป้องกันการดึงตรง กด \"ดาวน์โหลดจาก Drive\" แล้วเลือกไฟล์ที่โหลดมา";
+            err.style.display = "block";
+          }
+        }
+        return;
+      }
+
+      try {
+        await importProfileFromRawText(val);
+      } catch (ex) {
+        playUiSound("error");
+        shakeInvalid(inp);
+        if (err) { err.textContent = ex.message || "ข้อมูล JSON ไม่ถูกต้อง"; err.style.display = "block"; }
+      }
     });
 
     body.querySelectorAll("[data-switch-prof]").forEach(b => b.addEventListener("click", () => {
