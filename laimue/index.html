@@ -1784,10 +1784,7 @@
 
   const GEMINI_KEY_STORAGE = "laimue_gemini_api_key";
   const GEMINI_ENDPOINTS = [
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent",
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent"
   ];
   function getGeminiApiKey() {
     if (state.settings?.geminiApiKey) return state.settings.geminiApiKey.trim();
@@ -4205,164 +4202,34 @@
     return null;
   }
 
-  const HEADING_PALETTE = ["#1E3A8A", "#6D28D9", "#0F766E", "#0369A1", "#B45309", "#B91C1C"];
-
-  function splitOriginalLinesForAi(text) {
-    // Preserve every original character; only break inline bullets onto separate lines at whitespace
-    const normalized = String(text || "").replace(/[ \t]+(?=(?:•|\*\s|\d+[.)]\s))/g, "\n");
-    return normalized.split("\n");
-  }
-
-  function applyHighlightsToLine(lineText, baseColor, scale, highlights) {
-    if (!Array.isArray(highlights) || highlights.length === 0 || !lineText) {
-      return [{ text: lineText, color: baseColor, scale }];
-    }
-    const ranges = [];
-    for (const h of highlights) {
-      if (!h || typeof h.phrase !== "string" || !h.phrase.trim()) continue;
-      const hex = typeof h.color === "string" && /^#[0-9a-fA-F]{6}$/.test(h.color.trim()) ? h.color.trim() : null;
-      if (!hex) continue;
-      const idx = lineText.indexOf(h.phrase);
-      if (idx !== -1) {
-        ranges.push({ start: idx, end: idx + h.phrase.length, color: hex });
+  function normalizeAiBlocks(rawBlocks) {
+    if (!Array.isArray(rawBlocks) || rawBlocks.length === 0) return null;
+    const out = [];
+    for (const b of rawBlocks) {
+      if (!b || typeof b !== "object") continue;
+      const segs = Array.isArray(b.segments)
+        ? b.segments
+        : (typeof b.text === "string" ? [{ text: b.text, color: b.color || null, scale: b.scale }] : []);
+      const cleanSegs = [];
+      for (const s of segs) {
+        if (!s || typeof s.text !== "string") continue;
+        const hex = typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color.trim()) ? s.color.trim() : null;
+        const sc = Math.max(0.85, Math.min(1.35, Number(s.scale) || 1));
+        cleanSegs.push({ text: s.text, color: hex, scale: sc });
       }
-    }
-    if (ranges.length === 0) return [{ text: lineText, color: baseColor, scale }];
-    ranges.sort((a, b) => a.start - b.start);
-    const segs = [];
-    let pos = 0;
-    for (const r of ranges) {
-      if (r.start < pos) continue;
-      if (r.start > pos) segs.push({ text: lineText.slice(pos, r.start), color: baseColor, scale });
-      segs.push({ text: lineText.slice(r.start, r.end), color: r.color, scale });
-      pos = r.end;
-    }
-    if (pos < lineText.length) segs.push({ text: lineText.slice(pos), color: baseColor, scale });
-    return segs;
-  }
-
-  function buildBlocksFromAiPlan(lines, items) {
-    if (!Array.isArray(lines) || lines.length === 0) return null;
-    const itemByLine = new Map();
-    if (Array.isArray(items)) {
-      for (const it of items) {
-        if (it && typeof it.line === "number" && Number.isInteger(it.line)) {
-          itemByLine.set(it.line, it);
-        }
-      }
-    }
-    const blocks = [];
-    let headingIdx = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const lineText = lines[i];
-      const trimmed = lineText.trim();
-      if (!trimmed) {
-        blocks.push({
-          type: "body",
-          align: "left",
-          indent: 0,
-          firstLineIndent: false,
-          spaceBefore: 0.4,
-          keepWithNext: false,
-          pageBreakBefore: false,
-          segments: [{ text: "", color: null, scale: 1 }]
-        });
-        continue;
-      }
-      const plan = itemByLine.get(i) || {};
-      const bType = ["title", "heading", "subheading", "bullet", "summary", "body"].includes(plan.type)
-        ? plan.type
-        : (/^(\*|-|•|\d+[.)])\s+/.test(trimmed) ? "bullet" : "body");
-      const isHeading = bType === "title" || bType === "heading" || bType === "subheading";
-      let baseColor = typeof plan.color === "string" && /^#[0-9a-fA-F]{6}$/.test(plan.color.trim()) ? plan.color.trim() : null;
-      if (!baseColor && isHeading) baseColor = HEADING_PALETTE[headingIdx++ % HEADING_PALETTE.length];
-      else if (isHeading && baseColor) headingIdx++;
-      else if (!baseColor && bType === "summary") baseColor = "#B91C1C";
-
-      const scale = Math.max(0.88, Math.min(1.3, Number(plan.scale) || (bType === "title" ? 1.24 : bType === "heading" ? 1.14 : bType === "subheading" ? 1.08 : bType === "summary" ? 1.04 : 1)));
-      const align = ["left", "center", "right"].includes(plan.align) ? plan.align : (bType === "title" ? "center" : "left");
-      const indent = Math.min(2, Math.max(0, Number(plan.indent ?? (bType === "bullet" ? 1 : 0))));
-      const firstLineIndent = Boolean(plan.firstLineIndent ?? (bType === "body" && trimmed.length > 65 && indent === 0));
-      const spaceBefore = Math.min(2.0, Math.max(0, Number(plan.spaceBefore ?? (bType === "heading" ? 1.0 : bType === "summary" ? 0.75 : bType === "bullet" ? 0.25 : 0.45))));
-
-      blocks.push({
-        type: bType,
-        align,
-        indent,
-        firstLineIndent,
-        spaceBefore: blocks.length === 0 ? 0 : spaceBefore,
-        keepWithNext: Boolean(plan.keepWithNext || isHeading),
-        pageBreakBefore: Boolean(plan.pageBreakBefore),
-        segments: applyHighlightsToLine(lineText, baseColor, scale, plan.highlights)
+      if (cleanSegs.length === 0) continue;
+      out.push({
+        type: b.type || "body",
+        align: ["left", "center", "right"].includes(b.align) ? b.align : "left",
+        indent: Math.min(2, Math.max(0, Number(b.indent) || 0)),
+        firstLineIndent: Boolean(b.firstLineIndent),
+        spaceBefore: Math.min(2.0, Math.max(0, Number(b.spaceBefore) || 0)),
+        keepWithNext: Boolean(b.keepWithNext || b.type === "title" || b.type === "heading" || b.type === "subheading"),
+        pageBreakBefore: Boolean(b.pageBreakBefore),
+        segments: cleanSegs
       });
     }
-    return blocks;
-  }
-
-  function localFallbackOrganize(text) {
-    const lines = splitOriginalLinesForAi(text);
-    const items = [];
-    let hIdx = 0;
-
-    for (let i = 0; i < lines.length; i++) {
-      const trimmed = lines[i].trim();
-      if (!trimmed) continue;
-      const isBullet = /^(\*|-|•|\d+[.)])\s+/.test(trimmed);
-      const isSummaryOrNote = /^(สรุป|หมายเหตุ|\(รวม|รวมทั้งสิ้น|คำตอบ|ข้อควรระวัง|สำคัญ)/.test(trimmed);
-      const isHeading = !isBullet && !isSummaryOrNote && ((i === 0 && trimmed.length <= 48) || /^(หัวข้อ|เรื่อง|บทที่|ส่วนที่|ข้อ\s?\d+)/.test(trimmed));
-
-      if (isHeading) {
-        const isTitle = i === 0 && trimmed.length <= 38;
-        items.push({
-          line: i,
-          type: isTitle ? "title" : "heading",
-          align: isTitle ? "center" : "left",
-          indent: 0,
-          firstLineIndent: false,
-          spaceBefore: i > 0 ? 1.0 : 0,
-          pageBreakBefore: false,
-          color: HEADING_PALETTE[hIdx++ % HEADING_PALETTE.length],
-          scale: isTitle ? 1.24 : 1.14
-        });
-      } else if (isBullet) {
-        items.push({
-          line: i,
-          type: "bullet",
-          align: "left",
-          indent: 1,
-          firstLineIndent: false,
-          spaceBefore: 0.25,
-          pageBreakBefore: false,
-          color: null,
-          scale: 1
-        });
-      } else if (isSummaryOrNote) {
-        items.push({
-          line: i,
-          type: "summary",
-          align: "left",
-          indent: 0,
-          firstLineIndent: false,
-          spaceBefore: 0.75,
-          pageBreakBefore: false,
-          color: "#B91C1C",
-          scale: 1.05
-        });
-      } else {
-        items.push({
-          line: i,
-          type: "body",
-          align: "left",
-          indent: 0,
-          firstLineIndent: trimmed.length > 65,
-          spaceBefore: 0.45,
-          pageBreakBefore: false,
-          color: null,
-          scale: 1
-        });
-      }
-    }
-    return buildBlocksFromAiPlan(lines, items);
+    return out.length > 0 ? out : null;
   }
 
   async function runAiOrganize(text) {
@@ -4383,95 +4250,75 @@
     const signal = aiAbortController.signal;
 
     state.aiProcessing = true;
-    updateAiProgressUI(12, "กำลังส่งโครงสร้างบรรทัดให้ AI วิเคราะห์...", true);
+    updateAiProgressUI(12, "กำลังส่งข้อความให้ Gemini 3.1 Flash Lite...", true);
 
     aiProgressTimer = setInterval(() => {
       if (!state.aiProcessing) { clearInterval(aiProgressTimer); return; }
       if (state.aiProgress < 84) {
         const step = state.aiProgress < 45 ? 7 : state.aiProgress < 70 ? 4 : 1.5;
         const nextPct = Math.min(84, state.aiProgress + step);
-        const msg = nextPct < 45 ? "AI กำลังวิเคราะห์หัวข้อและการเยื้องย่อหน้า..." : "AI กำลังจัดระยะห่าง ขึ้นหน้า A4 และเลือกสี...";
+        const msg = nextPct < 45 ? "AI กำลังวิเคราะห์การจัดหน้า..." : "AI กำลังจัดบรรทัด การเยื้อง และสีหมึก...";
         updateAiProgressUI(nextPct, msg, true);
       }
     }, 180);
 
-    const lines = splitOriginalLinesForAi(text);
-    const numberedLines = lines
-      .map((ln, idx) => (ln.trim() ? `[${idx}] ${ln}` : `[${idx}] <ว่าง>`))
-      .join("\n");
-
     const estLineChars = Math.max(12, Math.round((PAGE_WIDTH - 148) / (state.settings.fontSize * 0.56)));
     const estPageLines = Math.max(5, Math.floor((PAGE_HEIGHT - 112) / (state.settings.fontSize * state.settings.lineHeight)));
 
-    const prompt = `คุณเป็นนักออกแบบการจัดหน้าเอกสาร A4 ระดับมืออาชีพ
-ให้จัดโครงสร้าง การเยื้อง ระยะห่างบรรทัด การขึ้นหน้า A4 และสีหมึก สำหรับแต่ละหมายเลขบรรทัดด้านล่าง
-บริบท: ขนาดตัวอักษร ${state.settings.fontSize}px (~${estLineChars} ตัวอักษร/บรรทัด, ~${estPageLines} บรรทัด/หน้า A4)
+    const prompt = `คุณเป็นผู้ช่วยจัดหน้าเอกสารลายมือบนกระดาษ A4
+บริบทขนาดกระดาษและตัวอักษรปัจจุบัน:
+- ขนาดตัวอักษร: ${state.settings.fontSize}px (บรรทัดละประมาณ ${estLineChars} ตัวอักษร, หน้า A4 ละประมาณ ${estPageLines} บรรทัด)
 
-กฎสำคัญ:
-1. ห้ามแก้ไขหรือแต่งข้อความใหม่ ให้ส่งคืนเฉพาะข้อมูลการจัดวางตามเลขบรรทัด ("line": 0, 1, 2...) เท่านั้น
-2. จัดให้โปร่ง สวยงาม ไม่ติดกันเป็นก้อน มีการเยื้องชัดเจน:
-   - title: หัวเรื่องใหญ่ ("align":"center", "scale":1.24, "spaceBefore":0, "color":"#1E3A8A" หรือสีหลัก)
-   - heading / subheading: หัวข้อ/หมวดหมู่ ("spaceBefore":1.0, "scale":1.14, ต้องใส่ "color" ที่สร้างสรรค์และแตกต่างกันตามหมวด เช่น #1E3A8A, #6D28D9, #0F766E, #0369A1, #B45309)
-   - bullet: รายการย่อย ("indent":1 หรือ 2 สำหรับข้อย่อยซ้อน, "spaceBefore":0.25, "color":null)
-   - body: เนื้อหาทั่วไป (ย่อหน้าที่ยาวให้ "firstLineIndent":true เพื่อเยื้องบรรทัดแรกแบบหนังสือ, "spaceBefore":0.45, "color":null)
-   - summary: บรรทัดสรุป/ยอดรวมสำคัญ/คำเตือน ("spaceBefore":0.75, "color":"#B91C1C" หรือ "#0F766E", "scale":1.04)
-3. การขึ้นหน้าใหม่ A4: ใส่ "pageBreakBefore":true เฉพาะเมื่อขึ้นบท/หัวข้อใหญ่ใหม่ที่เหมาะกับการขึ้นหน้าใหม่
-4. "highlights": ใส่ได้เฉพาะคำหรือวลีสำคัญสั้นๆ ที่มีอยู่จริงตรงตัวในบรรทัดนั้น (ถ้าไม่จำเป็นไม่ต้องใส่)
-5. ตอบเป็น JSON เท่านั้น:
-{"items":[{"line":0,"type":"title|heading|subheading|bullet|body|summary","align":"left|center|right","indent":0,"firstLineIndent":false,"spaceBefore":0.5,"pageBreakBefore":false,"color":"#1E3A8A หรือ null","scale":1.0,"highlights":[{"phrase":"คำตรงตัวในบรรทัด","color":"#B91C1C"}]}]}
+กฎเหล็ก (ห้ามฝ่าฝืนเด็ดขาด):
+1. ห้ามดัดแปลง แก้ไข ย่อความ ตัดทอน หรือแต่งเติมข้อความต้นฉบับแม้แต่ตัวอักษรเดียว ต้องคงคำ ตัวเลข และสัญลักษณ์ทุกตัวตามต้นฉบับของผู้ใช้ 100%
+2. จัดระเบียบการจัดวางบนหน้ากระดาษ A4 ให้โปร่ง สวยงาม อ่านง่าย ไม่ติดกันเป็นก้อน:
+   - แยกหัวเรื่อง (title: align "center", scale 1.24), หัวข้อ/หมวดหมู่ (heading/subheading: scale 1.14, spaceBefore 1.0), รายการย่อย (bullet: indent 1 หรือ 2, spaceBefore 0.25), ย่อหน้าเนื้อหา (body: firstLineIndent true สำหรับย่อหน้ายาว, spaceBefore 0.45), และสรุป/ข้อควรระวังสำคัญ (summary: spaceBefore 0.75)
+   - ใช้ "pageBreakBefore": true เฉพาะเมื่อควรขึ้นหน้ากระดาษ A4 ใหม่ให้สวยงาม และ "keepWithNext": true สำหรับหัวข้อ
+3. ใส่สีหมึก (hex color) อย่างสร้างสรรค์และเหมาะสมเฉพาะหัวข้อหรือจุดสำคัญจริงๆ (เช่น #1E3A8A, #6D28D9, #0F766E, #0369A1, #B45309, #B91C1C) ส่วนเนื้อหาทั่วไปให้ color เป็น null
+4. ตอบเป็น JSON เท่านั้น:
+{"blocks":[{"type":"title|heading|subheading|bullet|body|summary","align":"left|center|right","indent":0,"firstLineIndent":false,"spaceBefore":0.5,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับตรงตัว","color":"#1E3A8A หรือ null","scale":1.0}]}]}
 
-รายการบรรทัด:
-${numberedLines}`;
+ข้อความต้นฉบับ:
+${text}`;
 
     const bodyJson = JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.15, maxOutputTokens: 8192 }
+      generationConfig: { responseMimeType: "application/json", temperature: 0.1, maxOutputTokens: 8192 }
     });
 
     try {
+      const reqCtrl = new AbortController();
+      const onUserAbort = () => reqCtrl.abort();
+      signal.addEventListener("abort", onUserAbort, { once: true });
+      const timeoutId = setTimeout(() => reqCtrl.abort(), 15000);
+
       let data = null;
-      let lastErr = null;
-      for (let ei = 0; ei < GEMINI_ENDPOINTS.length; ei++) {
-        const ep = GEMINI_ENDPOINTS[ei];
-        const reqCtrl = new AbortController();
-        const onUserAbort = () => reqCtrl.abort();
-        signal.addEventListener("abort", onUserAbort, { once: true });
-        const timeoutId = setTimeout(() => reqCtrl.abort(), 9500);
-        try {
-          const res = await fetch(ep, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-            body: bodyJson,
-            signal: reqCtrl.signal
-          });
-          clearTimeout(timeoutId);
-          signal.removeEventListener("abort", onUserAbort);
-          if (!res.ok) {
-            const err = new Error(`HTTP ${res.status}`);
-            err.status = res.status;
-            throw err;
-          }
-          data = await res.json();
-          break;
-        } catch (err) {
-          clearTimeout(timeoutId);
-          signal.removeEventListener("abort", onUserAbort);
-          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-          lastErr = err?.name === "AbortError" ? new Error("Timeout") : err;
-        }
+      try {
+        const res = await fetch(GEMINI_ENDPOINTS[0], {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: bodyJson,
+          signal: reqCtrl.signal
+        });
+        clearTimeout(timeoutId);
+        signal.removeEventListener("abort", onUserAbort);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        data = await res.json();
+      } catch (err) {
+        clearTimeout(timeoutId);
+        signal.removeEventListener("abort", onUserAbort);
+        if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+        throw err?.name === "AbortError" ? new Error("Timeout") : err;
       }
-      if (!data) throw lastErr || new Error("Gemini API unavailable");
 
       clearInterval(aiProgressTimer);
-      updateAiProgressUI(92, "กำลังจัดวางลงกระดาษ A4...", true);
+      updateAiProgressUI(92, "กำลังพิมพ์ลงกระดาษ A4...", true);
 
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
       const parsed = extractAiJson(rawText);
-      const items = Array.isArray(parsed) ? parsed : (parsed?.items || parsed?.blocks);
-      if (!Array.isArray(items) || items.length === 0) throw new Error("รูปแบบผลลัพธ์ AI ไม่ถูกต้อง");
-
-      const blocks = buildBlocksFromAiPlan(lines, items);
-      if (!blocks) throw new Error("ไม่สามารถจัดวางข้อมูลได้");
+      const rawBlocks = Array.isArray(parsed) ? parsed : parsed?.blocks;
+      const blocks = normalizeAiBlocks(rawBlocks);
+      if (!blocks) throw new Error("รูปแบบผลลัพธ์ AI ไม่ถูกต้อง");
 
       if (state.editorText !== text) return;
       state.aiLayoutData = blocks;
@@ -4479,18 +4326,18 @@ ${numberedLines}`;
       state.aiProcessing = false;
       drawWriterPaper();
       renderMissingCharsBox();
-      updateAiProgressUI(100, "AI จัดระเบียบตรงตามต้นฉบับเรียบร้อย", true);
+      updateAiProgressUI(100, "AI จัดระเบียบเรียบร้อย", true);
     } catch (err) {
       clearInterval(aiProgressTimer);
       if (err?.name === "AbortError") return;
       state.aiProcessing = false;
-      console.warn("[Laimue AI] Organize fallback:", err);
+      state.aiLayoutData = null;
+      state.aiLayoutSourceText = "";
+      console.warn("[Laimue AI] Organize failed:", err);
       if (state.editorText === text) {
-        state.aiLayoutData = localFallbackOrganize(text);
-        state.aiLayoutSourceText = text;
         drawWriterPaper();
         renderMissingCharsBox();
-        updateAiProgressUI(100, `จัดระเบียบแล้ว (โหมดสำรองอัตโนมัติ — เซิร์ฟเวอร์ AI ${err?.message || "ไม่ว่าง"})`, true);
+        updateAiProgressUI(0, `AI จัดระเบียบไม่สำเร็จ (${err?.message || "เชื่อมต่อไม่ได้"})`, true);
       }
     }
   }
