@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'index.html'
+      - 'laimue/**'
       - 'sw.js'
       - 'manifest.webmanifest'
       - 'icon.svg'
