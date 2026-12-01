@@ -4171,6 +4171,7 @@ English: The quick brown fox jumps over the lazy dog.
     });
 
     document.getElementById("confirmPasteImportBtn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("confirmPasteImportBtn");
       const inp = document.getElementById("pasteImportInput");
       const err = document.getElementById("importProfileError");
       const dlBtn = document.getElementById("driveDirectDlLink");
@@ -4179,20 +4180,57 @@ English: The quick brown fox jumps over the lazy dog.
       if (dlBtn) dlBtn.style.display = "none";
       if (!val) { playUiSound("error"); shakeInvalid(inp); return; }
 
-      const driveMatch = val.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || val.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-      if (driveMatch) {
-        const dlUrl = `https://drive.google.com/uc?export=download&id=${driveMatch[1]}`;
+      const fetchTextWithCorsFallback = async targetUrl => {
+        const candidates = [
+          targetUrl,
+          `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`,
+          `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`
+        ];
+        for (const u of candidates) {
+          try {
+            const resp = await fetch(u, { cache: "no-store" });
+            if (!resp.ok) continue;
+            const txt = await resp.text();
+            if (txt && txt.trim()) return txt;
+          } catch (_) {}
+        }
+        return null;
+      };
+
+      const driveMatch = val.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || val.match(/\/d\/([a-zA-Z0-9_-]+)/) || val.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (driveMatch || /^https?:\/\//i.test(val)) {
+        const targetUrl = driveMatch
+          ? `https://drive.google.com/uc?export=download&confirm=t&id=${driveMatch[1]}`
+          : val;
+        if (btn) { btn.disabled = true; btn.textContent = "กำลังนำเข้า..."; }
         try {
-          const resp = await fetch(dlUrl);
-          if (!resp.ok) throw new Error("Drive CORS");
-          await importProfileFromRawText(await resp.text());
-        } catch (_) {
+          const text = await fetchTextWithCorsFallback(targetUrl);
+          if (!text) throw new Error("fetch_failed");
+          const trimmed = text.replace(/^\uFEFF/, "").trim();
+          if (/^<!doctype|^<html/i.test(trimmed)) {
+            throw new Error(driveMatch ? "drive_private" : "not_json");
+          }
+          await importProfileFromRawText(trimmed);
+        } catch (ex) {
           playUiSound("error");
-          if (dlBtn) { dlBtn.href = dlUrl; dlBtn.style.display = "inline-flex"; }
+          if (driveMatch && dlBtn) {
+            dlBtn.href = `https://drive.google.com/uc?export=download&id=${driveMatch[1]}`;
+            dlBtn.style.display = "inline-flex";
+          }
           if (err) {
-            err.textContent = "Google Drive ป้องกันการดึงตรง กด \"ดาวน์โหลดจาก Drive\" แล้วเลือกไฟล์ที่โหลดมา";
+            if (ex.message === "drive_private") {
+              err.textContent = "ไฟล์ยังเป็นส่วนตัว กรุณาตั้งค่าแชร์เป็น \"ทุกคนที่มีลิงก์\" หรือกดดาวน์โหลดจาก Drive";
+            } else if (ex.message === "fetch_failed") {
+              err.textContent = driveMatch
+                ? "ไม่สามารถดึงไฟล์จากลิงก์ได้ กด \"ดาวน์โหลดจาก Drive\" แล้วเลือกไฟล์ที่โหลดมา"
+                : "ไม่สามารถดึงข้อมูลจากลิงก์นี้ได้";
+            } else {
+              err.textContent = ex.message || "รูปแบบข้อมูลไม่ถูกต้อง";
+            }
             err.style.display = "block";
           }
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = "นำเข้า"; }
         }
         return;
       }
