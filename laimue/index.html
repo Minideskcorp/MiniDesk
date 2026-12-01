@@ -4230,6 +4230,78 @@
     return blocks;
   }
 
+  function localFallbackOrganize(text) {
+    const lines = String(text || "").split("\n");
+    const blocks = [];
+    const numUnitRe = /(\d[\d,]*(?:\.\d+)?(?:\s*(?:%|บาท|กม\.|ซม\.|กก\.|วัน|เดือน|ปี|คน|ชิ้น|ข้อ|หน้า|ครั้ง))?)/g;
+    const splitHighlights = (str, baseColor = null, scale = 1) => {
+      const segs = [];
+      let last = 0;
+      str.replace(numUnitRe, (m, _g, offset) => {
+        if (offset > last) segs.push({ text: str.slice(last, offset), color: baseColor, scale });
+        segs.push({ text: m, color: "#0F766E", scale });
+        last = offset + m.length;
+      });
+      if (last < str.length) segs.push({ text: str.slice(last), color: baseColor, scale });
+      return segs.length > 0 ? segs : [{ text: str, color: baseColor, scale }];
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i];
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        blocks.push({ type: "body", align: "left", indent: 0, spaceBefore: 0, keepWithNext: false, pageBreakBefore: false, segments: [{ text: "", color: null, scale: 1 }] });
+        continue;
+      }
+      const isBullet = /^(\*|-|•|\d+[.)])\s+/.test(trimmed);
+      const isSummaryOrNote = /^(สรุป|หมายเหตุ|\(รวม|รวมทั้งสิ้น|ข้อควรระวัง|สำคัญ)/.test(trimmed);
+      const isHeading = !isBullet && ((i === 0 && trimmed.length <= 45) || /^(หัวข้อ|เรื่อง|บทที่|ส่วนที่|สรุป\s)/.test(trimmed));
+
+      if (isHeading) {
+        blocks.push({
+          type: i === 0 && trimmed.length <= 36 ? "title" : "heading",
+          align: i === 0 && trimmed.length <= 36 ? "center" : "left",
+          indent: 0,
+          spaceBefore: i > 0 ? 0.4 : 0,
+          keepWithNext: true,
+          pageBreakBefore: false,
+          segments: [{ text: raw, color: "#1E3A8A", scale: i === 0 && trimmed.length <= 36 ? 1.18 : 1.1 }]
+        });
+      } else if (isBullet) {
+        blocks.push({
+          type: "bullet",
+          align: "left",
+          indent: 1,
+          spaceBefore: 0,
+          keepWithNext: false,
+          pageBreakBefore: false,
+          segments: splitHighlights(raw, null, 1)
+        });
+      } else if (isSummaryOrNote) {
+        blocks.push({
+          type: "body",
+          align: "left",
+          indent: 0,
+          spaceBefore: 0.25,
+          keepWithNext: false,
+          pageBreakBefore: false,
+          segments: splitHighlights(raw, "#B91C1C", 1.03)
+        });
+      } else {
+        blocks.push({
+          type: "body",
+          align: "left",
+          indent: 0,
+          spaceBefore: 0,
+          keepWithNext: false,
+          pageBreakBefore: false,
+          segments: splitHighlights(raw, null, 1)
+        });
+      }
+    }
+    return blocks;
+  }
+
   async function runAiOrganize(text) {
     const trimmed = (text || "").trim();
     const apiKey = getGeminiApiKey();
@@ -4292,21 +4364,35 @@ ${text}`;
     try {
       let data = null;
       let lastErr = null;
-      for (const ep of GEMINI_ENDPOINTS) {
-        try {
-          const res = await fetch(ep, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-            body: bodyJson,
-            signal
-          });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          data = await res.json();
-          break;
-        } catch (err) {
-          if (err?.name === "AbortError") throw err;
-          lastErr = err;
+      for (let ei = 0; ei < GEMINI_ENDPOINTS.length; ei++) {
+        const ep = GEMINI_ENDPOINTS[ei];
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await fetch(ep, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+              body: bodyJson,
+              signal
+            });
+            if (!res.ok) {
+              const err = new Error(`HTTP ${res.status}`);
+              err.status = res.status;
+              throw err;
+            }
+            data = await res.json();
+            break;
+          } catch (err) {
+            if (err?.name === "AbortError") throw err;
+            lastErr = err;
+            if ((err?.status === 503 || err?.status === 429) && attempt === 0) {
+              await new Promise(r => setTimeout(r, 750));
+              if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+              continue;
+            }
+            break;
+          }
         }
+        if (data) break;
       }
       if (!data) throw lastErr || new Error("Gemini API unavailable");
 
@@ -4331,8 +4417,14 @@ ${text}`;
       clearInterval(aiProgressTimer);
       if (err?.name === "AbortError") return;
       state.aiProcessing = false;
-      console.warn("[Laimue AI] Organize failed:", err);
-      updateAiProgressUI(0, `จัดระเบียบไม่สำเร็จ (${err?.message || "เชื่อมต่อไม่ได้"}) — แสดงข้อความปกติ`, true);
+      console.warn("[Laimue AI] Organize fallback:", err);
+      if (state.editorText === text) {
+        state.aiLayoutData = localFallbackOrganize(text);
+        state.aiLayoutSourceText = text;
+        drawWriterPaper();
+        renderMissingCharsBox();
+        updateAiProgressUI(100, `จัดระเบียบแล้ว (โหมดสำรองอัตโนมัติ — เซิร์ฟเวอร์ AI ${err?.message || "ไม่ว่าง"})`, true);
+      }
     }
   }
 
