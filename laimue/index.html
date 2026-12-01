@@ -1985,8 +1985,8 @@
       if (profiles.length === 0) {
         const p = makeProfile("ลายมือของฉัน", "default_profile");
         const meta = { activeProfileId: p.id, settings: { ...DEFAULT_SETTINGS }, editorText: DEFAULT_EDITOR_TEXT };
-        await dbSaveProfile(p);
-        await dbSaveMeta(meta);
+        await dbSaveProfile(p, false);
+        await dbSaveMeta(meta, false);
         return { profiles: [p], meta };
       }
       const val = metaRec?.value || {};
@@ -2034,7 +2034,58 @@
   let firebaseDb = null;
   let firebaseAuth = null;
   let currentUser = null;
-  let cloudSyncedUid = null;
+  let laimueCloudRef = null;
+  let laimueCloudListener = null;
+  let laimueCloudUid = null;
+  let initialCloudSyncDoneForUid = null;
+  let cloudWriteInFlight = 0;
+  let cloudSyncStatus = "idle"; // "idle" | "syncing" | "synced" | "error"
+  let cloudSyncError = "";
+  let lastAppliedCloudSignature = "";
+
+  function setCloudSyncStatus(status, errMsg = "") {
+    cloudSyncStatus = status;
+    cloudSyncError = errMsg || "";
+    const el = document.getElementById("cloudSyncStatusEl");
+    if (!el) return;
+    if (status === "syncing") {
+      el.textContent = "กำลังอัปเดตฐานข้อมูล...";
+      el.style.color = "var(--primary)";
+    } else if (status === "error") {
+      el.textContent = `ซิงค์ไม่สำเร็จ${cloudSyncError ? `: ${cloudSyncError}` : ""}`;
+      el.style.color = "var(--accent-red)";
+    } else {
+      el.textContent = "ซิงค์เรียลไทม์แล้ว";
+      el.style.color = "var(--success)";
+    }
+  }
+
+  function countProfileSamples(p) {
+    return Object.values(p?.samplesByChar || {}).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+  }
+
+  function computeStateSignature(profiles, activeId, settings, editorText) {
+    const pSig = (profiles || []).map(p => {
+      const charCounts = Object.entries(p.samplesByChar || {})
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([ch, l]) => `${ch}:${Array.isArray(l) ? l.length : 0}`)
+        .join(",");
+      return `${p.id}|${p.name}|${p.updatedAt || 0}|${(p.customCharacters || []).length}|${charCounts}`;
+    }).join(";");
+    return `${activeId || ""}#${JSON.stringify(settings || {})}#${editorText || ""}#${pSig}`;
+  }
+
+  function detachRealtimeSync() {
+    if (laimueCloudRef && laimueCloudListener) {
+      laimueCloudRef.off("value", laimueCloudListener);
+    }
+    laimueCloudRef = null;
+    laimueCloudListener = null;
+    laimueCloudUid = null;
+    initialCloudSyncDoneForUid = null;
+    lastAppliedCloudSignature = "";
+    setCloudSyncStatus("idle");
+  }
 
   function encodeCharKey(ch) {
     return "c_" + Array.from(String(ch)).map(c => c.codePointAt(0).toString(16)).join("_");
@@ -2073,6 +2124,8 @@
   async function cloudSaveProfile(profile) {
     if (!firebaseDb || !currentUser || !profile?.id) return;
     const baseRef = firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/profiles/${profile.id}`);
+    cloudWriteInFlight++;
+    setCloudSyncStatus("syncing");
     try {
       await baseRef.update({
         id: profile.id,
@@ -2100,39 +2153,111 @@
       if (Object.keys(batch).length > 0) {
         await baseRef.child("chars").update(batch);
       }
+      lastAppliedCloudSignature = computeStateSignature(state.profiles, state.activeProfileId, state.settings, state.editorText);
+      setCloudSyncStatus("synced");
     } catch (err) {
       console.warn("[Laimue Cloud] Save profile failed:", err);
+      setCloudSyncStatus("error", err?.message || "อัปเดตไม่สำเร็จ");
+    } finally {
+      cloudWriteInFlight = Math.max(0, cloudWriteInFlight - 1);
     }
   }
 
-  function cloudSaveChar(profile, ch) {
+  async function cloudSaveChar(profile, ch) {
     if (!firebaseDb || !currentUser || !profile?.id || !ch) return;
     const baseRef = firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/profiles/${profile.id}`);
     const list = profile.samplesByChar?.[ch];
     const key = encodeCharKey(ch);
     const val = Array.isArray(list) && list.length > 0 ? { ch, json: JSON.stringify(list) } : null;
-    baseRef.child("updatedAt").set(profile.updatedAt || Date.now()).catch(() => {});
-    baseRef.child("chars").child(key).set(val).catch(err => console.warn("[Laimue Cloud] Save char failed:", err));
-  }
-
-  function cloudDeleteProfile(profileId) {
-    if (!firebaseDb || !currentUser || !profileId) return;
-    firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/profiles/${profileId}`)
-      .remove()
-      .catch(err => console.warn("[Laimue Cloud] Delete profile failed:", err));
-  }
-
-  function cloudSaveMeta(meta) {
-    if (!firebaseDb || !currentUser) return;
-    firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/meta`)
-      .set(meta)
-      .catch(err => console.warn("[Laimue Cloud] Save meta failed:", err));
-  }
-
-  async function syncFromFirebaseForUser(user) {
-    if (!firebaseDb || !user || cloudSyncedUid === user.uid) return;
+    cloudWriteInFlight++;
+    setCloudSyncStatus("syncing");
     try {
-      const snap = await firebaseDb.ref(`minidesk/users/${user.uid}/laimue`).once("value");
+      await baseRef.update({
+        updatedAt: profile.updatedAt || Date.now(),
+        [`chars/${key}`]: val
+      });
+      lastAppliedCloudSignature = computeStateSignature(state.profiles, state.activeProfileId, state.settings, state.editorText);
+      setCloudSyncStatus("synced");
+    } catch (err) {
+      console.warn("[Laimue Cloud] Save char failed:", err);
+      setCloudSyncStatus("error", err?.message || "อัปเดตไม่สำเร็จ");
+    } finally {
+      cloudWriteInFlight = Math.max(0, cloudWriteInFlight - 1);
+    }
+  }
+
+  async function cloudDeleteProfile(profileId) {
+    if (!firebaseDb || !currentUser || !profileId) return;
+    cloudWriteInFlight++;
+    setCloudSyncStatus("syncing");
+    try {
+      await firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/profiles/${profileId}`).remove();
+      lastAppliedCloudSignature = computeStateSignature(state.profiles, state.activeProfileId, state.settings, state.editorText);
+      setCloudSyncStatus("synced");
+    } catch (err) {
+      console.warn("[Laimue Cloud] Delete profile failed:", err);
+      setCloudSyncStatus("error", err?.message || "ลบไม่สำเร็จ");
+    } finally {
+      cloudWriteInFlight = Math.max(0, cloudWriteInFlight - 1);
+    }
+  }
+
+  async function cloudSaveMeta(meta) {
+    if (!firebaseDb || !currentUser) return;
+    cloudWriteInFlight++;
+    try {
+      await firebaseDb.ref(`minidesk/users/${currentUser.uid}/laimue/meta`).set(meta);
+      lastAppliedCloudSignature = computeStateSignature(state.profiles, state.activeProfileId, state.settings, state.editorText);
+      setCloudSyncStatus("synced");
+    } catch (err) {
+      console.warn("[Laimue Cloud] Save meta failed:", err);
+      setCloudSyncStatus("error", err?.message || "อัปเดตไม่สำเร็จ");
+    } finally {
+      cloudWriteInFlight = Math.max(0, cloudWriteInFlight - 1);
+    }
+  }
+
+  async function applyRemoteCloudState(cloudList, cMeta) {
+    const prevIds = new Set(state.profiles.map(p => p.id));
+    const nextIds = new Set(cloudList.map(p => p.id));
+    const nextActiveId = cMeta.activeProfileId && cloudList.some(p => p.id === cMeta.activeProfileId)
+      ? cMeta.activeProfileId
+      : cloudList[0].id;
+    const nextSettings = { ...DEFAULT_SETTINGS, ...(cMeta.settings || {}) };
+    const nextEditorText = typeof cMeta.editorText === "string" ? cMeta.editorText : state.editorText;
+
+    state.profiles = cloudList;
+    state.activeProfileId = nextActiveId;
+    state.settings = nextSettings;
+    const editorEl = document.getElementById("editorInput");
+    const isTyping = editorEl && document.activeElement === editorEl;
+    if (!isTyping) state.editorText = nextEditorText;
+
+    for (const p of cloudList) await dbSaveProfile(p, false);
+    for (const oldId of prevIds) {
+      if (!nextIds.has(oldId)) await dbDeleteProfile(oldId, false);
+    }
+    await dbSaveMeta({ activeProfileId: state.activeProfileId, settings: state.settings, editorText: state.editorText }, false);
+
+    lastAppliedCloudSignature = computeStateSignature(state.profiles, state.activeProfileId, state.settings, state.editorText);
+    if (state.ready) {
+      renderApp();
+      if (document.getElementById("profileModal")?.classList.contains("active")) renderProfileModalBody();
+    }
+  }
+
+  function attachRealtimeSync(user) {
+    if (!firebaseDb || !user || !state.ready) return;
+    if (laimueCloudUid === user.uid && laimueCloudRef) return;
+    detachRealtimeSync();
+    laimueCloudUid = user.uid;
+    laimueCloudRef = firebaseDb.ref(`minidesk/users/${user.uid}/laimue`);
+    setCloudSyncStatus("syncing");
+
+    laimueCloudListener = laimueCloudRef.on("value", async snap => {
+      if (!currentUser || currentUser.uid !== user.uid) return;
+      if (cloudWriteInFlight > 0) return;
+
       const val = snap.val();
       const cloudProfilesObj = val?.profiles;
       const cloudList = [];
@@ -2142,31 +2267,78 @@
           if (parsed) cloudList.push(parsed);
         }
       }
+      cloudList.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      const cMeta = val?.meta || {};
 
-      if (cloudList.length > 0) {
+      if (initialCloudSyncDoneForUid !== user.uid) {
+        initialCloudSyncDoneForUid = user.uid;
+        if (cloudList.length === 0) {
+          for (const p of state.profiles) await cloudSaveProfile(p);
+          await cloudSaveMeta({ activeProfileId: state.activeProfileId, settings: state.settings, editorText: state.editorText });
+          setCloudSyncStatus("synced");
+          return;
+        }
+
+        // Merge any non-empty local profiles or newer local edits so existing handwriting is never lost
+        const cloudById = new Map(cloudList.map(p => [p.id, p]));
+        const toUpload = [];
+        for (const lp of state.profiles) {
+          const localSamples = countProfileSamples(lp);
+          const localCustom = (lp.customCharacters || []).length;
+          if (localSamples === 0 && localCustom === 0) continue;
+          const cp = cloudById.get(lp.id);
+          if (!cp) {
+            cloudList.push(lp);
+            toUpload.push(lp);
+          } else if ((countProfileSamples(cp) === 0 && localSamples > 0) || ((lp.updatedAt || 0) > (cp.updatedAt || 0) && localSamples >= countProfileSamples(cp))) {
+            const idx = cloudList.findIndex(x => x.id === lp.id);
+            if (idx >= 0) cloudList[idx] = lp;
+            toUpload.push(lp);
+          }
+        }
         cloudList.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-        state.profiles = cloudList;
-        const cMeta = val.meta || {};
-        state.activeProfileId = cMeta.activeProfileId && cloudList.some(p => p.id === cMeta.activeProfileId)
-          ? cMeta.activeProfileId
-          : cloudList[0].id;
-        state.settings = { ...DEFAULT_SETTINGS, ...(cMeta.settings || {}) };
-        if (typeof cMeta.editorText === "string") state.editorText = cMeta.editorText;
-        for (const p of cloudList) await dbSaveProfile(p, false);
-        await dbSaveMeta({ activeProfileId: state.activeProfileId, settings: state.settings, editorText: state.editorText }, false);
-      } else {
-        // First time on cloud: migrate any existing local profiles up to Firebase
-        for (const p of state.profiles) cloudSaveProfile(p);
-        cloudSaveMeta({ activeProfileId: state.activeProfileId, settings: state.settings, editorText: state.editorText });
+
+        let mergedMeta = { ...cMeta };
+        if (toUpload.length > 0) {
+          const cloudWasOnlyEmptyDefault = cloudById.size === 1 && countProfileSamples([...cloudById.values()][0]) === 0;
+          if (cloudWasOnlyEmptyDefault) {
+            mergedMeta.activeProfileId = toUpload[0].id;
+          }
+          for (const p of toUpload) await cloudSaveProfile(p);
+          if (cloudWasOnlyEmptyDefault) {
+            await cloudSaveMeta({
+              activeProfileId: mergedMeta.activeProfileId,
+              settings: { ...DEFAULT_SETTINGS, ...(mergedMeta.settings || {}) },
+              editorText: typeof mergedMeta.editorText === "string" ? mergedMeta.editorText : state.editorText
+            });
+          }
+        }
+
+        await applyRemoteCloudState(cloudList, mergedMeta);
+        setCloudSyncStatus("synced");
+        return;
       }
-      cloudSyncedUid = user.uid;
-      if (state.ready) {
-        renderApp();
-        if (document.getElementById("profileModal")?.classList.contains("active")) renderProfileModalBody();
+
+      // Subsequent real-time updates from other devices
+      if (cloudList.length === 0) return;
+      const nextActiveId = cMeta.activeProfileId && cloudList.some(p => p.id === cMeta.activeProfileId)
+        ? cMeta.activeProfileId
+        : cloudList[0].id;
+      const nextSettings = { ...DEFAULT_SETTINGS, ...(cMeta.settings || {}) };
+      const nextEditorText = typeof cMeta.editorText === "string" ? cMeta.editorText : state.editorText;
+      const nextSig = computeStateSignature(cloudList, nextActiveId, nextSettings, nextEditorText);
+      const curSig = computeStateSignature(state.profiles, state.activeProfileId, state.settings, state.editorText);
+      if (nextSig === lastAppliedCloudSignature || nextSig === curSig) {
+        setCloudSyncStatus("synced");
+        return;
       }
-    } catch (err) {
-      console.warn("[Laimue Cloud] Sync failed:", err);
-    }
+
+      await applyRemoteCloudState(cloudList, cMeta);
+      setCloudSyncStatus("synced");
+    }, err => {
+      console.warn("[Laimue Cloud] Realtime listener error:", err);
+      setCloudSyncStatus("error", err?.message || "เชื่อมต่อฐานข้อมูลไม่สำเร็จ");
+    });
   }
 
   function initFirebase() {
@@ -2179,9 +2351,9 @@
       firebaseAuth.onAuthStateChanged(user => {
         currentUser = user || null;
         if (user) {
-          syncFromFirebaseForUser(user);
+          if (state.ready) attachRealtimeSync(user);
         } else {
-          cloudSyncedUid = null;
+          detachRealtimeSync();
         }
         if (document.getElementById("profileModal")?.classList.contains("active")) {
           renderProfileModalBody();
@@ -3998,7 +4170,7 @@
             ? `<div style="width: 30px; height: 30px; border-radius: 999px; overflow: hidden; background: var(--primary-tint); color: var(--primary-pressed); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex: none;">${currentUser.photoURL ? `<img src="${esc(currentUser.photoURL)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc((currentUser.displayName || currentUser.email || "U").charAt(0).toUpperCase())}</div>
                <div style="min-width: 0;">
                  <div style="font-size: 12.5px; font-weight: 700; color: var(--ink-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(currentUser.email || currentUser.displayName || "")}</div>
-                 <div style="font-size: 11px; color: var(--success); font-weight: 600;">ซิงค์ฐานข้อมูล Google แล้ว</div>
+                 <div id="cloudSyncStatusEl" style="font-size: 11px; color: ${cloudSyncStatus === "error" ? "var(--accent-red)" : cloudSyncStatus === "syncing" ? "var(--primary)" : "var(--success)"}; font-weight: 600;">${cloudSyncStatus === "error" ? `ซิงค์ไม่สำเร็จ${cloudSyncError ? `: ${esc(cloudSyncError)}` : ""}` : cloudSyncStatus === "syncing" ? "กำลังอัปเดตฐานข้อมูล..." : "ซิงค์เรียลไทม์แล้ว"}</div>
                </div>`
             : `<div style="min-width: 0;">
                  <div style="font-size: 12.5px; font-weight: 700; color: var(--ink-strong);">ยังไม่ได้เข้าสู่ระบบ</div>
@@ -4477,7 +4649,7 @@
     state.settings = meta.settings;
     state.editorText = meta.editorText;
     state.ready = true;
-    if (currentUser) syncFromFirebaseForUser(currentUser);
+    if (currentUser) attachRealtimeSync(currentUser);
     renderApp();
     document.body.classList.add("page-ready");
   });
