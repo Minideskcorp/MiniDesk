@@ -4723,7 +4723,11 @@ ${text}`;
       const reqCtrl = new AbortController();
       const onAbort = () => reqCtrl.abort();
       signal.addEventListener("abort", onAbort, { once: true });
-      const tid = setTimeout(() => reqCtrl.abort(), 45000);
+      let tid = setTimeout(() => reqCtrl.abort(), 90000);
+      const resetIdleTimer = () => {
+        clearTimeout(tid);
+        tid = setTimeout(() => reqCtrl.abort(), 35000);
+      };
 
       const res = await fetch(MAXPLUS_API_URL, {
         method: "POST",
@@ -4733,6 +4737,8 @@ ${text}`;
         },
         body: JSON.stringify({
           model: MAXPLUS_MODEL,
+          reasoning_effort: "low",
+          stream: true,
           temperature: 0.1,
           messages: [
             { role: "system", content: "You format user text into structured JSON blocks for handwriting layout. Never omit, summarize, or alter any character of the original text. Output valid JSON only." },
@@ -4741,15 +4747,55 @@ ${text}`;
         }),
         signal: reqCtrl.signal
       });
+      if (!res.ok) {
+        clearTimeout(tid);
+        signal.removeEventListener("abort", onAbort);
+        throw new Error(`HTTP ${res.status}`);
+      }
+
+      let content = "";
+      const ctype = (res.headers.get("content-type") || "").toLowerCase();
+      if (ctype.includes("text/event-stream") && res.body) {
+        clearInterval(aiProgressTimer);
+        updateAiProgressUI(25, "AI กำลังจัดระเบียบและส่งผลลัพธ์...", true);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        const estTargetLen = Math.max(250, text.length * 1.9);
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          resetIdleTimer();
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() || "";
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line || line.startsWith(":")) continue;
+            if (!line.startsWith("data:")) continue;
+            const payload = line.slice(5).trim();
+            if (payload === "[DONE]") continue;
+            try {
+              const ev = JSON.parse(payload);
+              const delta = ev?.choices?.[0]?.delta?.content;
+              if (typeof delta === "string") {
+                content += delta;
+                const pct = Math.min(91, 25 + Math.round((content.length / estTargetLen) * 66));
+                updateAiProgressUI(pct, "AI กำลังจัดบรรทัด ตัวหนา และสีหมึก...", true);
+              }
+            } catch (_) {}
+          }
+        }
+      } else {
+        const data = await res.json();
+        content = data?.choices?.[0]?.message?.content || "";
+      }
       clearTimeout(tid);
       signal.removeEventListener("abort", onAbort);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-      const data = await res.json();
       clearInterval(aiProgressTimer);
       updateAiProgressUI(94, "กำลังจัดวางลงกระดาษ A4...", true);
 
-      const content = data?.choices?.[0]?.message?.content || "";
       const parsed = extractAiJsonObject(content);
       const rawBlocks = Array.isArray(parsed) ? parsed : parsed?.blocks;
       const norm = normalizeGptBlocks(rawBlocks);
@@ -4761,17 +4807,16 @@ ${text}`;
       state.aiLayoutSourceText = text;
       state.aiProcessing = false;
       state.previewEditMode = false;
-      drawWriterPaper();
-      renderMissingCharsBox();
       updateAiProgressUI(100, "จัดระเบียบด้วย AI (gpt6sol) เรียบร้อย", true);
       renderWriter();
     } catch (err) {
       clearInterval(aiProgressTimer);
-      if (err?.name === "AbortError") return;
+      if (err?.name === "AbortError" && signal.aborted) return;
       state.aiProcessing = false;
       console.warn("[Laimue gpt-6-sol] Failed:", err);
       if (state.editorText === text) {
-        updateAiProgressUI(0, `จัดระเบียบไม่สำเร็จ (${err?.message || "เชื่อมต่อไม่ได้"})`, true);
+        const msg = err?.name === "AbortError" ? "Timeout" : (err?.message || "เชื่อมต่อไม่ได้");
+        updateAiProgressUI(0, `จัดระเบียบไม่สำเร็จ (${msg})`, true);
         const btn = document.getElementById("aiOrganizeBtn");
         if (btn) { btn.disabled = false; btn.textContent = "จัดระเบียบด้วย AI"; }
       }
