@@ -4610,16 +4610,16 @@
       for (const s of segs) {
         if (!s || typeof s.text !== "string") continue;
         const hex = typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color.trim()) ? s.color.trim() : null;
-        const sc = Math.max(0.88, Math.min(1.32, Number(s.scale) || (b.type === "title" ? 1.24 : b.type === "heading" ? 1.14 : 1)));
-        cleanSegs.push({ text: s.text, color: hex, bold: Boolean(s.bold || b.type === "title" || b.type === "heading"), scale: sc });
+        const sc = Math.max(0.92, Math.min(1.22, Number(s.scale) || (b.type === "title" ? 1.16 : b.type === "heading" ? 1.08 : 1)));
+        cleanSegs.push({ text: s.text, color: hex, bold: false, scale: sc });
       }
       if (cleanSegs.length === 0) continue;
       out.push({
         type: b.type || "body",
         align: ["left", "center", "right"].includes(b.align) ? b.align : (b.type === "title" ? "center" : "left"),
-        indent: Math.min(2, Math.max(0, Number(b.indent) || (b.type === "bullet" ? 1 : 0))),
-        firstLineIndent: Boolean(b.firstLineIndent),
-        spaceBefore: Math.min(2.0, Math.max(0, Number(b.spaceBefore) || (b.type === "heading" ? 0.9 : b.type === "bullet" ? 0.22 : 0.35))),
+        indent: 0,
+        firstLineIndent: false,
+        spaceBefore: Math.min(2.0, Math.max(0, Number(b.spaceBefore) || (b.type === "heading" ? 1 : 0))),
         keepWithNext: Boolean(b.keepWithNext || b.type === "title" || b.type === "heading" || b.type === "subheading"),
         pageBreakBefore: Boolean(b.pageBreakBefore),
         segments: cleanSegs
@@ -4704,16 +4704,16 @@
 
 กฎเหล็ก (ห้ามฝ่าฝืนเด็ดขาด):
 1. ห้ามตัดข้อความต้นฉบับออกแม้แต่ตัวเดียว ห้ามสรุป ห้ามย่อ ห้ามดัดแปลงคำ ต้องคงคำ ตัวเลข และสัญลักษณ์ทุกตัวจากต้นฉบับ 100%
-2. จัดระเบียบโครงสร้างให้สวยงาม โปร่ง ไม่ติดกันเป็นก้อน:
-   - แยกหัวเรื่อง (type:"title", align:"center", scale:1.24, bold:true)
-   - แยกหัวข้อ/หมวดหมู่ (type:"heading" หรือ "subheading", spaceBefore:0.9, scale:1.14, bold:true)
-   - แยกรายการย่อย (type:"bullet", indent:1 หรือ 2, spaceBefore:0.22)
-   - ย่อหน้าเนื้อหา (type:"body", firstLineIndent:true ถ้ายาว, spaceBefore:0.35)
-   - บรรทัดสรุป/คำเตือนสำคัญ (type:"summary", spaceBefore:0.65, bold:true)
+2. จัดระเบียบเนื้อหาให้เป็นระเบียบ ชิดแนวเดียวกัน ไม่ต้องย่อหน้า และไม่ต้องใส่ตัวหนา:
+   - แยกหัวเรื่อง (type:"title", align:"center", scale:1.16)
+   - แยกหัวข้อ/หมวดหมู่ (type:"heading" หรือ "subheading", spaceBefore:1, scale:1.08)
+   - แยกรายการย่อย (type:"bullet", spaceBefore:0)
+   - เนื้อหาปกติ (type:"body", spaceBefore:0)
+   - บรรทัดสรุป/คำเตือนสำคัญ (type:"summary", spaceBefore:1)
    - ขึ้นบรรทัดใหม่ให้สวยงามตามธรรมชาติและตั้ง pageBreakBefore:true เฉพาะเมื่อเหมาะขึ้นหน้า A4 ใหม่
-3. ใส่ตัวหนา ("bold":true) และใส่สีหมึก ("color":"#1E3A8A" / "#6D28D9" / "#0F766E" / "#0369A1" / "#B45309" / "#B91C1C") ให้หัวข้อ จุดเน้น และคำสำคัญ ส่วนข้อความทั่วไปให้ color:null, bold:false
+3. เน้นใส่สีหมึก ("color":"#1E3A8A" / "#6D28D9" / "#0F766E" / "#0369A1" / "#B45309" / "#B91C1C") ให้หัวข้อ จุดเน้น และคำสำคัญ ส่วนข้อความทั่วไปให้ color:null (ไม่ต้องใส่ bold หรือ indent)
 4. ตอบเป็น JSON เท่านั้น:
-{"blocks":[{"type":"title|heading|subheading|bullet|body|summary","align":"left|center|right","indent":0,"firstLineIndent":false,"spaceBefore":0.35,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับตรงตัว","color":"#1E3A8A หรือ null","bold":false,"scale":1.0}]}]}
+{"blocks":[{"type":"title|heading|subheading|bullet|body|summary","align":"left|center|right","spaceBefore":0,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับตรงตัว","color":"#1E3A8A หรือ null","scale":1.0}]}]}
 
 ข้อความต้นฉบับ:
 ${text}`;
