@@ -4099,7 +4099,12 @@
               </div>
             </div>
             <div id="previewSelectionBar" style="display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--primary); box-shadow: var(--shadow-sm); flex-direction: column; gap: 8px;"></div>
-            <div id="writerPagesContainer" style="display: flex; flex-direction: column; gap: 18px; user-select: none; -webkit-user-select: none; cursor: text;"></div>
+            <div id="previewNormalEditorWrap" style="display: ${state.previewEditMode ? "block" : "none"};">
+              <div class="paper-sheet" style="min-height: 620px; padding: 36px 40px; background: #FFFFFF;">
+                <div id="previewNormalEditor" contenteditable="true" spellcheck="false" data-placeholder="พิมพ์หรือจัดระเบียบข้อความที่นี่..." style="min-height: 540px; outline: none; font-family: 'Sarabun', 'Noto Sans Thai', sans-serif; font-size: ${Math.max(15, Math.min(28, Math.round(s.fontSize * 0.42)))}px; line-height: ${s.lineHeight}; text-align: ${s.textAlign}; color: ${esc(s.inkColor)}; white-space: pre-wrap; word-break: break-word;"></div>
+              </div>
+            </div>
+            <div id="writerPagesContainer" style="display: ${state.previewEditMode ? "none" : "flex"}; flex-direction: column; gap: 18px; user-select: none; -webkit-user-select: none; cursor: text;"></div>
             <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--body-secondary);">
               <span id="usedVariationsText">ใช้ลายมือ ${layout.usedVariationsCount} แบบ · ${layout.totalPages} หน้า A4</span>
               <button type="button" id="reshuffleBottomBtn" style="background: none; border: none; color: var(--primary); font-weight: 600; cursor: pointer;">สุ่มใหม่</button>
@@ -4363,7 +4368,167 @@
     }, delay);
   }
 
+  function rgbToHexColor(c) {
+    if (!c) return null;
+    const s = String(c).trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
+    const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (!m) return null;
+    const hex = [m[1], m[2], m[3]].map(n => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, "0")).join("");
+    return `#${hex}`.toUpperCase();
+  }
+
+  function populateNormalEditor() {
+    const ed = document.getElementById("previewNormalEditor");
+    if (!ed) return;
+    ed.style.fontSize = `${Math.max(15, Math.min(28, Math.round(state.settings.fontSize * 0.42)))}px`;
+    ed.style.lineHeight = String(state.settings.lineHeight);
+    ed.style.textAlign = state.settings.textAlign;
+    ed.style.color = state.settings.inkColor;
+
+    const chars = Array.from(state.editorText);
+    const colors = state.settings.charColors || {};
+    let html = "";
+    let runColor = null;
+    let runBuf = "";
+    const flushRun = () => {
+      if (!runBuf) return;
+      const escaped = esc(runBuf);
+      html += runColor ? `<span style="color:${esc(runColor)}">${escaped}</span>` : escaped;
+      runBuf = "";
+    };
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      if (ch === "\n") {
+        flushRun();
+        html += "<br>";
+        continue;
+      }
+      const c = (typeof colors[i] === "string" && /^#[0-9a-fA-F]{6}$/.test(colors[i])) ? colors[i].toUpperCase() : null;
+      if (c !== runColor) {
+        flushRun();
+        runColor = c;
+      }
+      runBuf += ch;
+    }
+    flushRun();
+    if (chars[chars.length - 1] === "\n") html += "<br>";
+    ed.innerHTML = html;
+  }
+
+  function serializeNormalEditor() {
+    const ed = document.getElementById("previewNormalEditor");
+    if (!ed) return;
+    const baseHex = rgbToHexColor(state.settings.inkColor);
+    const outChars = [];
+    const nextColors = {};
+
+    const walk = (node, curColor, isRoot = false) => {
+      if (node.nodeType === 3) {
+        const chars = Array.from(node.nodeValue || "");
+        for (const ch of chars) {
+          const idx = outChars.length;
+          outChars.push(ch);
+          if (curColor && curColor !== baseHex) nextColors[idx] = curColor;
+        }
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const tag = node.tagName;
+      if (tag === "BR") {
+        outChars.push("\n");
+        return;
+      }
+      const isBlock = !isRoot && (tag === "DIV" || tag === "P" || tag === "LI");
+      if (isBlock && outChars.length > 0 && outChars[outChars.length - 1] !== "\n") {
+        outChars.push("\n");
+      }
+      let nextColor = curColor;
+      const styleColor = node.style?.color || node.getAttribute?.("color");
+      if (styleColor) {
+        const parsed = rgbToHexColor(styleColor);
+        if (parsed) nextColor = parsed === baseHex ? null : parsed;
+      }
+      for (const child of node.childNodes) {
+        walk(child, nextColor, false);
+      }
+    };
+
+    walk(ed, null, true);
+    // Remove single trailing newline added by contenteditable <br> placeholder
+    if (outChars.length > 0 && outChars[outChars.length - 1] === "\n" && ed.innerHTML.endsWith("<br>") && !state.editorText.endsWith("\n")) {
+      // Keep user's explicit newlines; only trim if empty
+      if (outChars.every(c => c === "\n") && outChars.length === 1) outChars.pop();
+    }
+
+    state.editorText = outChars.join("");
+    state.settings.charColors = nextColors;
+    const ta = document.getElementById("writerTextarea");
+    if (ta) ta.value = state.editorText;
+    const stats = document.getElementById("writerStatsText");
+    if (stats) stats.textContent = `${Array.from(state.editorText.replace(/\s+/g, "")).length} ตัวอักษร · ${state.lastLayout?.totalPages || 1} หน้า A4`;
+    scheduleMetaSave();
+  }
+
+  function renderNormalSelectionBar() {
+    const bar = document.getElementById("previewSelectionBar");
+    const ed = document.getElementById("previewNormalEditor");
+    if (!bar || !ed || !state.previewEditMode) return;
+    const sel = window.getSelection();
+    const hasSel = sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.anchorNode) && ed.contains(sel.focusNode);
+    if (!hasSel) {
+      bar.style.display = "none";
+      bar.innerHTML = "";
+      return;
+    }
+    bar.style.display = "flex";
+    bar.innerHTML = `
+      <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+        <span style="font-size: 11.5px; color: var(--body-secondary); font-weight: 600;">สีข้อความที่คลุมดำ:</span>
+        ${PREVIEW_QUICK_COLORS.map(hex => `<button type="button" class="ink-dot" data-norm-color="${hex}" style="width: 22px; height: 22px; background-color: ${hex};"></button>`).join("")}
+        <input type="color" id="normCustomColorInput" value="${esc(state.settings.inkColor)}" title="เลือกสีเอง" style="width: 26px; height: 24px; padding: 0; border: 1px solid var(--border-hairline); border-radius: 6px; cursor: pointer; background: none;">
+        <button type="button" class="btn btn-secondary btn-sm" id="normResetColorBtn" style="height: 24px; padding: 0 8px; font-size: 11px;">สีหลัก</button>
+      </div>
+    `;
+    const applyColorToSel = hex => {
+      const targetHex = hex || state.settings.inkColor;
+      try { document.execCommand("styleWithCSS", false, true); } catch (_) {}
+      document.execCommand("foreColor", false, targetHex);
+      serializeNormalEditor();
+    };
+    bar.querySelectorAll("[data-norm-color]").forEach(btn => {
+      btn.addEventListener("mousedown", e => e.preventDefault());
+      btn.addEventListener("click", () => applyColorToSel(btn.dataset.normColor));
+    });
+    document.getElementById("normCustomColorInput")?.addEventListener("input", e => {
+      applyColorToSel(e.target.value.toUpperCase());
+    });
+    document.getElementById("normResetColorBtn")?.addEventListener("mousedown", e => e.preventDefault());
+    document.getElementById("normResetColorBtn")?.addEventListener("click", () => applyColorToSel(null));
+  }
+
   function drawWriterPaper() {
+    const modeLbl = document.getElementById("previewModeLabel");
+    if (modeLbl) {
+      modeLbl.textContent = state.previewEditMode ? "โหมดแก้ไข/จัดระเบียบ (ข้อความปกติ)" : "พรีวิวลายมือ (A4)";
+      modeLbl.style.color = state.previewEditMode ? "var(--primary)" : "var(--body-secondary)";
+    }
+    const enterBtn = document.getElementById("previewEnterEditBtn");
+    const confirmBtn = document.getElementById("previewConfirmEditBtn");
+    if (enterBtn) enterBtn.style.display = state.previewEditMode ? "none" : "inline-flex";
+    if (confirmBtn) confirmBtn.style.display = state.previewEditMode ? "inline-flex" : "none";
+
+    const normWrap = document.getElementById("previewNormalEditorWrap");
+    const pagesBox = document.getElementById("writerPagesContainer");
+    if (normWrap) normWrap.style.display = state.previewEditMode ? "block" : "none";
+    if (pagesBox) pagesBox.style.display = state.previewEditMode ? "none" : "flex";
+
+    if (state.previewEditMode) {
+      const ed = document.getElementById("previewNormalEditor");
+      if (ed && document.activeElement !== ed) populateNormalEditor();
+      return;
+    }
+
     const p = getActiveProfile();
     state.assignments = buildAssignments(state.editorText, p.samplesByChar, state.assignments, state.writerSeed, false);
     const layout = layoutDocument(state.editorText, p.samplesByChar, state.settings, state.assignments, state.writerSeed);
@@ -4378,7 +4543,7 @@
           <div class="a4-page-wrap">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 11px; color: var(--muted); font-weight: 600;">
               <span>หน้า ${idx + 1} / ${pages.length}</span>
-              <span>คลิกบนกระดาษเพื่อพิมพ์ · ลากคลุมดำเพื่อแก้/เปลี่ยนสี</span>
+              <span>คลิกเพื่อแก้ไขเป็นข้อความปกติ</span>
             </div>
             <div class="paper-sheet ${state.settings.paperStyle === "transparent" ? "is-transparent" : ""}" style="position: relative; aspect-ratio: ${PAGE_WIDTH} / ${PAGE_HEIGHT};">
               <canvas data-page-idx="${idx}" style="width: 100%; height: 100%; display: block;"></canvas>
@@ -4400,21 +4565,12 @@
           const ctx = canvas.getContext("2d");
           if (ctx) {
             ctx.setTransform(1, 0, 0, 1, 0, 0);
-            renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, true, true, state.previewEditMode);
+            renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, true, true, false);
           }
         }
       });
       renderPreviewOverlays();
     }
-    const modeLbl = document.getElementById("previewModeLabel");
-    if (modeLbl) {
-      modeLbl.textContent = state.previewEditMode ? "โหมดแก้ไข/จัดระเบียบ (ฟอนต์ปกติ)" : "พรีวิวลายมือ (A4)";
-      modeLbl.style.color = state.previewEditMode ? "var(--primary)" : "var(--body-secondary)";
-    }
-    const enterBtn = document.getElementById("previewEnterEditBtn");
-    const confirmBtn = document.getElementById("previewConfirmEditBtn");
-    if (enterBtn) enterBtn.style.display = state.previewEditMode ? "none" : "inline-flex";
-    if (confirmBtn) confirmBtn.style.display = state.previewEditMode ? "inline-flex" : "none";
     const stats = document.getElementById("writerStatsText");
     if (stats) stats.textContent = `${Array.from(state.editorText.replace(/\s+/g, "")).length} ตัวอักษร · ${layout.totalPages} หน้า A4`;
     const used = document.getElementById("usedVariationsText");
@@ -4525,20 +4681,34 @@
 
     document.getElementById("previewEnterEditBtn")?.addEventListener("click", () => {
       state.previewEditMode = true;
-      if (state.previewCaretIdx === null) state.previewCaretIdx = Array.from(state.editorText).length;
-      syncBridgeInputSelection();
-      document.getElementById("previewBridgeInput")?.focus({ preventScroll: true });
+      state.previewSelStart = null;
+      state.previewSelEnd = null;
+      state.previewCaretIdx = null;
       drawWriterPaper();
+      const ed = document.getElementById("previewNormalEditor");
+      if (ed) ed.focus();
     });
     document.getElementById("previewConfirmEditBtn")?.addEventListener("click", () => {
+      serializeNormalEditor();
       state.previewEditMode = false;
       state.previewSelStart = null;
       state.previewSelEnd = null;
       state.previewCaretIdx = null;
-      document.getElementById("previewBridgeInput")?.blur();
-      renderPreviewSelectionBar();
+      const bar = document.getElementById("previewSelectionBar");
+      if (bar) { bar.style.display = "none"; bar.innerHTML = ""; }
       drawWriterPaper();
+      renderMissingCharsBox();
     });
+
+    const normEd = document.getElementById("previewNormalEditor");
+    if (normEd) {
+      normEd.addEventListener("input", () => {
+        serializeNormalEditor();
+      });
+      ["mouseup", "keyup", "touchend"].forEach(evt => {
+        normEd.addEventListener(evt, () => setTimeout(renderNormalSelectionBar, 10));
+      });
+    }
 
     const bridgeInp = document.getElementById("previewBridgeInput");
     if (bridgeInp) {
@@ -4614,32 +4784,16 @@
 
       pagesBox.addEventListener("pointerdown", e => {
         if (e.button !== 0) return;
-        const switchedToNormal = !state.previewEditMode;
-        if (switchedToNormal) {
+        if (!state.previewEditMode) {
           state.previewEditMode = true;
-        }
-        const hit = findGlyphFromEvent(e, state.settings.fontSize * 0.9);
-        if (!hit) {
           state.previewSelStart = null;
           state.previewSelEnd = null;
-          state.previewCaretIdx = Array.from(state.editorText).length;
-          syncBridgeInputSelection();
-          document.getElementById("previewBridgeInput")?.focus({ preventScroll: true });
-          if (switchedToNormal) drawWriterPaper();
-          else renderPreviewOverlays();
-          renderPreviewSelectionBar();
+          state.previewCaretIdx = null;
+          drawWriterPaper();
+          const ed = document.getElementById("previewNormalEditor");
+          if (ed) ed.focus();
           return;
         }
-        const g = hit.glyph;
-        const rightHalf = hit.px > g.hitX + g.hitW * 0.55;
-        dragSelecting = true;
-        didDragMove = false;
-        dragAnchorIdx = g.charIndex;
-        state.previewSelStart = g.charIndex;
-        state.previewSelEnd = g.charIndex;
-        state.previewCaretIdx = rightHalf ? g.charIndex + 1 : g.charIndex;
-        if (switchedToNormal) drawWriterPaper();
-        else scheduleOverlay();
       });
 
       window.addEventListener("pointermove", e => {
