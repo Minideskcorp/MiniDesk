@@ -2911,8 +2911,8 @@
         firstLineIndentPx,
         blockMaxLineW,
         blockAlign,
-        rowStep: lineStep * Math.max(1, blockMaxScale * 0.96),
-        baselineOffset: settings.fontSize * Math.max(1, blockMaxScale) * 1.15,
+        rowStep: lineStep,
+        baselineOffset: settings.fontSize * 1.15,
         spaceBefore: Math.min(2.0, Math.max(0, Number(blk.spaceBefore) || 0)),
         keepWithNext: Boolean(blk.keepWithNext || blk.type === "title" || blk.type === "heading" || blk.type === "subheading"),
         pageBreakBefore: Boolean(blk.pageBreakBefore)
@@ -2963,14 +2963,13 @@
       }
       let extraGap = 0;
       if (curPageRows.length > 0) {
-        let autoGap = 0;
-        if (prevPb?.type === "title") autoGap = 1.0 * lineStep;
-        else if (pb.type === "heading" || pb.type === "subheading") autoGap = 1.0 * lineStep;
-        else if (pb.type === "summary") autoGap = 0.75 * lineStep;
-        else if (prevPb?.type === "bullet" && pb.type !== "bullet") autoGap = 0.65 * lineStep;
-        else if (pb.type === "bullet") autoGap = 0.25 * lineStep;
-        else if (pb.type === "body" && prevPb?.type === "body") autoGap = 0.45 * lineStep;
-        extraGap = Math.max(pb.spaceBefore * lineStep, autoGap);
+        let blankLines = Math.min(2, Math.max(0, Math.round(pb.spaceBefore)));
+        if (prevPb?.type === "title" || pb.type === "heading" || pb.type === "subheading" || pb.type === "summary") {
+          blankLines = Math.max(1, blankLines);
+        } else if (prevPb?.type === "bullet" && pb.type !== "bullet") {
+          blankLines = Math.max(1, blankLines);
+        }
+        extraGap = blankLines * lineStep;
       }
 
       // Prevent orphaned headings at bottom of A4 page
@@ -3175,8 +3174,8 @@
         ctx.strokeStyle = theme.line;
         ctx.lineWidth = 1;
         const step = settings.fontSize * settings.lineHeight;
-        const firstY = layout.lineBaselines[0] ?? 80;
-        const startY = firstY - Math.floor(firstY / step) * step;
+        const gridBaseY = 56 + settings.fontSize * 1.15;
+        const startY = gridBaseY - Math.floor(gridBaseY / step) * step;
         for (let y = startY; y < height - 20; y += step) {
           if (y >= 24) { ctx.beginPath(); ctx.moveTo(24, y); ctx.lineTo(width - 24, y); ctx.stroke(); }
         }
@@ -3326,8 +3325,8 @@
           if (s.paperStyle === "ruled" || s.paperStyle === "vintage") {
             if (theme.margin !== "transparent") parts.push(`<line x1="56" y1="0" x2="56" y2="${h}" stroke="${theme.margin}" stroke-width="1.2" />`);
             const step = s.fontSize * s.lineHeight;
-            const firstY = layout.lineBaselines[0] ?? 80;
-            const startY = firstY - Math.floor(firstY / step) * step;
+            const gridBaseY = 56 + s.fontSize * 1.15;
+            const startY = gridBaseY - Math.floor(gridBaseY / step) * step;
             for (let y = startY; y < h - 20; y += step) if (y >= 24) parts.push(`<line x1="24" y1="${y.toFixed(1)}" x2="${PAGE_WIDTH - 24}" y2="${y.toFixed(1)}" stroke="${theme.line}" stroke-width="1" />`);
           } else if (s.paperStyle === "grid") {
             for (let x = 0; x <= PAGE_WIDTH; x += 28) parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${h}" stroke="${theme.line}" stroke-width="0.8" />`);
