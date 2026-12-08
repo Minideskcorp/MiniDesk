@@ -1787,6 +1787,7 @@
     includePaperExport: true,
     showControls: true,
     lastLayout: null,
+    previewEditMode: false,
     previewSelStart: null,
     previewSelEnd: null,
     previewCaretIdx: null
@@ -3117,7 +3118,7 @@
     }
   }
 
-  function renderPageToCanvas(ctx, width, height, layout, settings, includePaper = true, fastMode = false) {
+  function renderPageToCanvas(ctx, width, height, layout, settings, includePaper = true, fastMode = false, normalFontMode = false) {
     const theme = getPaperTheme(settings.paperStyle);
     ctx.clearRect(0, 0, width, height);
     if (includePaper && settings.paperStyle !== "transparent") {
@@ -3157,7 +3158,21 @@
     for (const g of layout.glyphs) {
       const ink = g.color || settings.inkColor;
       const gLW = baseLW * (g.scaleMult || 1);
-      if (g.sample) {
+      if (normalFontMode) {
+        ctx.save();
+        ctx.font = `${Math.round(settings.fontSize * (g.scaleMult || 1) * 0.82)}px "Sarabun", "Noto Sans Thai", sans-serif`;
+        ctx.fillStyle = ink;
+        ctx.globalAlpha = 0.94;
+        ctx.textBaseline = "alphabetic";
+        if (g.role === "above" || g.role === "tone" || g.role === "below") {
+          ctx.textAlign = "center";
+          ctx.fillText(g.char, g.pivotX, g.baselineY);
+        } else {
+          ctx.textAlign = "left";
+          ctx.fillText(g.char, g.fallbackX, g.baselineY);
+        }
+        ctx.restore();
+      } else if (g.sample) {
         drawStrokes(ctx, g.sample.strokes, {
           offsetX: g.boxX, offsetY: g.boxY, scale: g.scale,
           color: ink, baseLineWidth: gLW,
@@ -4074,6 +4089,15 @@
         <div>
           <div class="paper-stage" style="position: relative;">
             <textarea id="previewBridgeInput" aria-label="พิมพ์บนกระดาษพรีวิว" style="position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none;"></textarea>
+            <div id="previewModeBar" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border-hairline);">
+              <span id="previewModeLabel" style="font-size: 12px; font-weight: 700; color: ${state.previewEditMode ? "var(--primary)" : "var(--body-secondary)"};">
+                ${state.previewEditMode ? "โหมดแก้ไข/จัดระเบียบ (ฟอนต์ปกติ)" : "พรีวิวลายมือ (A4)"}
+              </span>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="previewEnterEditBtn" style="display: ${state.previewEditMode ? "none" : "inline-flex"};">แก้ไข / จัดระเบียบ</button>
+                <button type="button" class="btn btn-primary btn-sm" id="previewConfirmEditBtn" style="display: ${state.previewEditMode ? "inline-flex" : "none"};">ตกลง (แปลงเป็นลายมือ)</button>
+              </div>
+            </div>
             <div id="previewSelectionBar" style="display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--primary); box-shadow: var(--shadow-sm); flex-direction: column; gap: 8px;"></div>
             <div id="writerPagesContainer" style="display: flex; flex-direction: column; gap: 18px; user-select: none; -webkit-user-select: none; cursor: text;"></div>
             <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--body-secondary);">
@@ -4376,12 +4400,21 @@
           const ctx = canvas.getContext("2d");
           if (ctx) {
             ctx.setTransform(1, 0, 0, 1, 0, 0);
-            renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, true, true);
+            renderPageToCanvas(ctx, PAGE_WIDTH, PAGE_HEIGHT, pg, state.settings, true, true, state.previewEditMode);
           }
         }
       });
       renderPreviewOverlays();
     }
+    const modeLbl = document.getElementById("previewModeLabel");
+    if (modeLbl) {
+      modeLbl.textContent = state.previewEditMode ? "โหมดแก้ไข/จัดระเบียบ (ฟอนต์ปกติ)" : "พรีวิวลายมือ (A4)";
+      modeLbl.style.color = state.previewEditMode ? "var(--primary)" : "var(--body-secondary)";
+    }
+    const enterBtn = document.getElementById("previewEnterEditBtn");
+    const confirmBtn = document.getElementById("previewConfirmEditBtn");
+    if (enterBtn) enterBtn.style.display = state.previewEditMode ? "none" : "inline-flex";
+    if (confirmBtn) confirmBtn.style.display = state.previewEditMode ? "inline-flex" : "none";
     const stats = document.getElementById("writerStatsText");
     if (stats) stats.textContent = `${Array.from(state.editorText.replace(/\s+/g, "")).length} ตัวอักษร · ${layout.totalPages} หน้า A4`;
     const used = document.getElementById("usedVariationsText");
@@ -4490,6 +4523,23 @@
       schedulePaperRedraw(50);
     }));
 
+    document.getElementById("previewEnterEditBtn")?.addEventListener("click", () => {
+      state.previewEditMode = true;
+      if (state.previewCaretIdx === null) state.previewCaretIdx = Array.from(state.editorText).length;
+      syncBridgeInputSelection();
+      document.getElementById("previewBridgeInput")?.focus({ preventScroll: true });
+      drawWriterPaper();
+    });
+    document.getElementById("previewConfirmEditBtn")?.addEventListener("click", () => {
+      state.previewEditMode = false;
+      state.previewSelStart = null;
+      state.previewSelEnd = null;
+      state.previewCaretIdx = null;
+      document.getElementById("previewBridgeInput")?.blur();
+      renderPreviewSelectionBar();
+      drawWriterPaper();
+    });
+
     const bridgeInp = document.getElementById("previewBridgeInput");
     if (bridgeInp) {
       bridgeInp.value = state.editorText;
@@ -4564,6 +4614,10 @@
 
       pagesBox.addEventListener("pointerdown", e => {
         if (e.button !== 0) return;
+        const switchedToNormal = !state.previewEditMode;
+        if (switchedToNormal) {
+          state.previewEditMode = true;
+        }
         const hit = findGlyphFromEvent(e, state.settings.fontSize * 0.9);
         if (!hit) {
           state.previewSelStart = null;
@@ -4571,7 +4625,8 @@
           state.previewCaretIdx = Array.from(state.editorText).length;
           syncBridgeInputSelection();
           document.getElementById("previewBridgeInput")?.focus({ preventScroll: true });
-          renderPreviewOverlays();
+          if (switchedToNormal) drawWriterPaper();
+          else renderPreviewOverlays();
           renderPreviewSelectionBar();
           return;
         }
@@ -4583,7 +4638,8 @@
         state.previewSelStart = g.charIndex;
         state.previewSelEnd = g.charIndex;
         state.previewCaretIdx = rightHalf ? g.charIndex + 1 : g.charIndex;
-        scheduleOverlay();
+        if (switchedToNormal) drawWriterPaper();
+        else scheduleOverlay();
       });
 
       window.addEventListener("pointermove", e => {
