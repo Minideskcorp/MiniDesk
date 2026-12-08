@@ -2973,11 +2973,17 @@
       let extraGap = 0;
       if (curPageRows.length > 0) {
         const prevRowEmpty = curPageRows[curPageRows.length - 1].glyphs.length === 0;
-        let blankLines = prevRowEmpty ? 0 : Math.min(1, Math.max(0, Math.round(pb.spaceBefore)));
-        if (!prevRowEmpty && (prevPb?.type === "title" || pb.type === "heading")) {
-          blankLines = 1;
+        if (!prevRowEmpty) {
+          let blankLines = Math.min(1, Math.max(0, Math.round(pb.spaceBefore)));
+          if (prevPb?.type === "title" || pb.type === "heading" || pb.type === "summary") {
+            blankLines = 1;
+          } else if (prevPb?.type === "bullet" && pb.type !== "bullet") {
+            blankLines = 1;
+          } else if (prevPb?.type === "heading" || prevPb?.type === "subheading") {
+            blankLines = 0; // Keep heading directly attached to its content below
+          }
+          extraGap = blankLines * lineStep;
         }
-        extraGap = blankLines * lineStep;
       }
 
       // Prevent orphaned headings at bottom of A4 page
@@ -4714,13 +4720,15 @@
 
 กฎเหล็ก (ห้ามฝ่าฝืนเด็ดขาด):
 1. ห้ามตัดข้อความต้นฉบับออกแม้แต่ตัวเดียว ห้ามสรุป ห้ามย่อ ห้ามดัดแปลงคำ ต้องคงคำ ตัวเลข และสัญลักษณ์ทุกตัวจากต้นฉบับ 100%
-2. จัดระเบียบเนื้อหาให้ต่อเนื่องเป็นระเบียบ ชิดแนวเดียวกัน ไม่ต้องย่อหน้า ไม่ต้องใส่ตัวหนา และ**อย่าเว้นบรรทัดว่างเยอะ**:
-   - แยกหัวเรื่อง (type:"title", align:"center", scale:1.16, spaceBefore:0)
-   - แยกหัวข้อ/หมวดหมู่ (type:"heading" หรือ "subheading", spaceBefore:1 เฉพาะก่อนขึ้นหัวข้อใหญ่ใหม่, scale:1.08)
-   - รายการย่อย (type:"bullet", spaceBefore:0), เนื้อหา (type:"body", spaceBefore:0), สรุป (type:"summary", spaceBefore:0)
-   - ห้ามใส่ \n ท้ายข้อความใน segments และห้ามเว้นบรรทัดว่างเกิน 1 บรรทัดเด็ดขาด ให้เนื้อหาต่อเนื่องติดกันพอดี (เว้น 1 บรรทัดเฉพาะก่อนขึ้นหัวข้อใหญ่ใหม่เท่านั้น)
+2. จัดโครงสร้างให้สวยงาม อ่านง่าย เหมือนเวลา AI ตอบคำถามที่เป็นระเบียบ (ไม่ต้องย่อหน้า และไม่ต้องใส่ตัวหนา):
+   - หัวเรื่องใหญ่ (type:"title", align:"center", scale:1.16, spaceBefore:0)
+   - หัวข้อหมวดหมู่ (type:"heading", scale:1.1, spaceBefore:1) และหัวข้อย่อย (type:"subheading", scale:1.05, spaceBefore:1)
+   - รายการย่อย (type:"bullet", spaceBefore:0) ให้เรียงทีละข้ออย่างเป็นระเบียบ ไม่เว้นบรรทัดคั่นระหว่างข้อ
+   - เนื้อหาปกติ (type:"body", spaceBefore:0 สำหรับบรรทัดต่อเนื่อง หรือ spaceBefore:1 เมื่อขึ้นย่อหน้าใหม่)
+   - บรรทัดสรุป/คำตอบ/ยอดรวมสำคัญ (type:"summary", spaceBefore:1)
+   - ห้ามใส่ \n ท้ายข้อความใน segments (ระบบจะเว้น 1 บรรทัดให้พอดีระหว่างหมวดโดยไม่ห่าง 2-3 บรรทัด)
    - ตั้ง pageBreakBefore:true เฉพาะเมื่อเหมาะขึ้นหน้า A4 ใหม่
-3. เน้นใส่สีหมึก ("color":"#1E3A8A" / "#6D28D9" / "#0F766E" / "#0369A1" / "#B45309" / "#B91C1C") ให้หัวข้อ จุดเน้น และคำสำคัญ ส่วนข้อความทั่วไปให้ color:null (ไม่ต้องใส่ bold หรือ indent)
+3. ใส่สีหมึกให้ดูดีมีมิติ: หัวข้อใช้ #1E3A8A / #0369A1 / #6D28D9, คำเตือน/สรุป/ยอดรวมสำคัญใช้ #B91C1C / #0F766E, เนื้อหาปกติใช้ null (ห้ามใส่ bold หรือ indent)
 4. ตอบเป็น JSON เท่านั้น:
 {"blocks":[{"type":"title|heading|subheading|bullet|body|summary","align":"left|center|right","spaceBefore":0,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับตรงตัว","color":"#1E3A8A หรือ null","scale":1.0}]}]}
 
