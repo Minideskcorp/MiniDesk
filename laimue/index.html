@@ -1790,8 +1790,17 @@
     previewEditMode: false,
     previewSelStart: null,
     previewSelEnd: null,
-    previewCaretIdx: null
+    previewCaretIdx: null,
+    aiLayoutData: null,
+    aiLayoutSourceText: "",
+    aiProcessing: false,
+    aiProgress: 0,
+    aiStatusText: ""
   };
+
+  const MAXPLUS_API_URL = "https://api.maxplus-ai.cc/v1/chat/completions";
+  const MAXPLUS_MODEL = "gpt-6-sol";
+  const MAXPLUS_API_KEY = "ccsk-e5bdce8828bedce9a3816549962e82ed3db15d7cdfae5925619924e3794d6059";
 
   function loadPadSize() {
     try {
@@ -2712,7 +2721,12 @@
     return fontSize * 0.44;
   }
 
-  function layoutDocument(text, samplesByChar, settings, assignments, seed) {
+  function aiBlocksToPlainText(blocks) {
+    if (!Array.isArray(blocks) || blocks.length === 0) return "";
+    return blocks.map(b => (b.segments || []).map(s => s.text || "").join("")).join("\n");
+  }
+
+  function layoutDocument(text, samplesByChar, settings, assignments, seed, aiBlocks = null) {
     const paddingX = 74, paddingTop = 56, paddingBottom = 56;
     const maxContentY = PAGE_HEIGHT - paddingBottom;
     const baseScale = (settings.fontSize * 0.48) / 0.28;
@@ -2724,30 +2738,56 @@
     let globalIdx = 0;
 
     const clusterWidth = cl => {
-      if (cl.isSpace) return settings.fontSize * settings.wordSpacing * (cl.tokens[0]?.char === "\t" ? 3 : 1);
+      const sm = cl.scaleMult || 1;
+      if (cl.isSpace) return settings.fontSize * sm * settings.wordSpacing * (cl.tokens[0]?.char === "\t" ? 3 : 1);
       let w = 0;
       for (const tk of cl.tokens) {
+        const tScale = baseScale * (tk.scaleMult || 1);
+        const fSize = settings.fontSize * (tk.scaleMult || 1);
         if (tk.role === "above" || tk.role === "tone" || tk.role === "below") continue;
         if (tk.role === "sara_am") {
-          w += tk.sample ? Math.max(0.18, tk.sample.bounds.maxX - GUIDE.saraAmGhostCenterX) * baseScale : fallbackAdvance(tk.char, tk.role, settings.fontSize);
+          w += tk.sample ? Math.max(0.18, tk.sample.bounds.maxX - GUIDE.saraAmGhostCenterX) * tScale : fallbackAdvance(tk.char, tk.role, fSize);
         } else if (tk.sample) {
-          w += Math.max(0.08, tk.sample.bounds.width) * baseScale + settings.letterSpacing * settings.fontSize;
+          w += Math.max(0.08, tk.sample.bounds.width) * tScale + settings.letterSpacing * fSize;
         } else {
-          w += fallbackAdvance(tk.char, tk.role, settings.fontSize) + settings.letterSpacing * settings.fontSize;
+          w += fallbackAdvance(tk.char, tk.role, fSize) + settings.letterSpacing * fSize;
         }
       }
       return w;
     };
 
-    const blocks = text.split("\n").map(line => ({
-      type: "body",
-      align: settings.textAlign,
-      indent: 0,
-      spaceBefore: 0,
-      keepWithNext: false,
-      pageBreakBefore: false,
-      segments: [{ text: line, color: null, scale: 1 }]
-    }));
+    const rawBlocks = Array.isArray(aiBlocks) && aiBlocks.length > 0
+      ? aiBlocks
+      : text.split("\n").map(line => ({
+          type: "body",
+          align: settings.textAlign,
+          indent: 0,
+          spaceBefore: 0,
+          keepWithNext: false,
+          pageBreakBefore: false,
+          segments: [{ text: line, color: null, bold: false, scale: 1 }]
+        }));
+
+    const blocks = [];
+    for (const blk of rawBlocks) {
+      const segs = Array.isArray(blk.segments) && blk.segments.length > 0 ? blk.segments : [{ text: "", color: null, bold: false, scale: 1 }];
+      const lineGroups = [[]];
+      for (const seg of segs) {
+        const parts = String(seg.text || "").split("\n");
+        for (let pi = 0; pi < parts.length; pi++) {
+          if (pi > 0) lineGroups.push([]);
+          lineGroups[lineGroups.length - 1].push({ text: parts[pi], color: seg.color ?? null, bold: Boolean(seg.bold), scale: seg.scale ?? 1 });
+        }
+      }
+      lineGroups.forEach((lg, li) => {
+        blocks.push({
+          ...blk,
+          spaceBefore: li === 0 ? blk.spaceBefore : 0,
+          pageBreakBefore: li === 0 ? blk.pageBreakBefore : false,
+          segments: lg
+        });
+      });
+    }
 
     // Pass 1: Build wrapped rows per block
     const preparedBlocks = [];
@@ -2766,6 +2806,7 @@
         const seg = segments[si];
         const segText = String(seg.text || "");
         const segColor = typeof seg.color === "string" && /^#[0-9a-fA-F]{6}$/.test(seg.color) ? seg.color : null;
+        const segBold = Boolean(seg.bold);
         const segScale = Math.max(0.85, Math.min(1.35, Number(seg.scale) || 1));
         if (segScale > blockMaxScale) blockMaxScale = segScale;
 
@@ -2788,7 +2829,7 @@
             const sample = (aid ? list.find(s => s.id === aid) : undefined) || list[0] || null;
             if (sample) usedIds.add(sample.id); else missingSet.add(ch);
             const tkColor = (typeof charColors[idx] === "string" && /^#[0-9a-fA-F]{6}$/.test(charColors[idx])) ? charColors[idx] : segColor;
-            const tk = { index: idx, char: ch, role, resolvedChar, sample, color: tkColor, scaleMult: segScale };
+            const tk = { index: idx, char: ch, role, resolvedChar, sample, color: tkColor, bold: segBold, scaleMult: segScale };
             if (isCombiningRole(role) && cur && !cur.isSpace) cur.tokens.push(tk);
             else { if (cur) clusters.push(cur); cur = { isSpace: false, scaleMult: segScale, tokens: [tk] }; }
           }
@@ -3004,7 +3045,7 @@
                   sample: tk.sample, isMissing: false, boxX, boxY, scale, rotationRad: rot,
                   pivotX: x + advW * 0.5, pivotY: y - tFontSize * 0.24,
                   lineIndex: lineIdx, baselineY: y, fallbackX: x, fallbackWidth: advW,
-                  color: tk.color, scaleMult: sm
+                  color: tk.color, bold: tk.bold, scaleMult: sm
                 });
                 x += advW + settings.letterSpacing * tFontSize + sx * 0.5;
               } else {
@@ -3017,7 +3058,7 @@
                   sample: null, isMissing: true, boxX: x, boxY: y - GUIDE.baseline * tBaseScale,
                   scale: tBaseScale, rotationRad: rot * 0.5, pivotX: anchorX, pivotY: y - tFontSize * 0.24,
                   lineIndex: lineIdx, baselineY: y, fallbackX: x, fallbackWidth: advW,
-                  color: tk.color, scaleMult: sm
+                  color: tk.color, bold: tk.bold, scaleMult: sm
                 });
                 x += advW + settings.letterSpacing * tFontSize;
               }
@@ -3033,7 +3074,7 @@
                   sample: tk.sample, isMissing: false, boxX, boxY, scale, rotationRad: rot * 0.7,
                   pivotX: anchorX, pivotY: y - tFontSize * 0.3,
                   lineIndex: lineIdx, baselineY: y, fallbackX: x, fallbackWidth: advW,
-                  color: tk.color, scaleMult: sm
+                  color: tk.color, bold: tk.bold, scaleMult: sm
                 });
                 x = Math.max(x, anchorX + advW + settings.letterSpacing * tFontSize);
               } else {
@@ -3043,7 +3084,7 @@
                   sample: null, isMissing: true, boxX: x - advW * 0.2, boxY: y - GUIDE.baseline * tBaseScale,
                   scale: tBaseScale, rotationRad: 0, pivotX: x, pivotY: y,
                   lineIndex: lineIdx, baselineY: y, fallbackX: x - advW * 0.15, fallbackWidth: advW,
-                  color: tk.color, scaleMult: sm
+                  color: tk.color, bold: tk.bold, scaleMult: sm
                 });
                 x += advW * 0.85;
               }
@@ -3157,7 +3198,7 @@
     const baseLW = Math.max(1.2, (settings.fontSize / 42) * 2.2 * settings.strokeWidthScale);
     for (const g of layout.glyphs) {
       const ink = g.color || settings.inkColor;
-      const gLW = baseLW * (g.scaleMult || 1);
+      const gLW = baseLW * (g.scaleMult || 1) * (g.bold ? 1.45 : 1);
       if (normalFontMode) {
         ctx.save();
         ctx.font = `${Math.round(settings.fontSize * (g.scaleMult || 1) * 0.82)}px "Sarabun", "Noto Sans Thai", sans-serif`;
@@ -3297,7 +3338,7 @@
         }
         for (const g of layout.glyphs) {
           const ink = g.color || s.inkColor;
-          const gLW = lw * (g.scaleMult || 1);
+          const gLW = lw * (g.scaleMult || 1) * (g.bold ? 1.45 : 1);
           if (g.sample) {
             const path = strokesToSvgPath(g.sample.strokes, g.boxX, g.boxY, g.scale);
             if (!path) continue;
@@ -3969,11 +4010,16 @@
   function renderWriter() {
     const root = document.getElementById("appRoot");
     const p = getActiveProfile();
-    state.assignments = buildAssignments(state.editorText, p.samplesByChar, state.assignments, state.writerSeed, false);
-    const layout = layoutDocument(state.editorText, p.samplesByChar, state.settings, state.assignments, state.writerSeed);
+    const activeAiBlocks = (state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
+      ? state.aiLayoutData
+      : null;
+    const effectiveText = activeAiBlocks ? aiBlocksToPlainText(activeAiBlocks) : state.editorText;
+    state.assignments = buildAssignments(effectiveText, p.samplesByChar, state.assignments, state.writerSeed, false);
+    const layout = layoutDocument(effectiveText, p.samplesByChar, state.settings, state.assignments, state.writerSeed, activeAiBlocks);
     state.lastLayout = layout;
     const s = state.settings;
     const charCount = Array.from(state.editorText.replace(/\s+/g, "")).length;
+    const showProgress = state.aiProcessing || state.aiProgress > 0 || Boolean(state.aiStatusText);
 
     root.innerHTML = `
       <div class="card">
@@ -4003,9 +4049,24 @@
             <div class="card-body">
               <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
                 <label for="writerTextarea" style="font-size: 13.5px; font-weight: 700; color: var(--ink-strong);">พิมพ์ข้อความที่นี่</label>
-                <span class="font-mono-code" id="writerStatsText" style="font-size: 11px; color: var(--muted);">${charCount} ตัวอักษร · ${layout.totalPages} หน้า A4</span>
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" id="aiOrganizeBtn" ${state.aiProcessing ? "disabled" : ""} title="ให้ AI (gpt6sol) จัดระเบียบ ใส่สี ตัวหนา และขึ้นบรรทัดใหม่">
+                    ${state.aiProcessing ? "กำลังจัดระเบียบ..." : "จัดระเบียบด้วย AI"}
+                  </button>
+                  ${activeAiBlocks ? `<button type="button" class="btn btn-secondary btn-sm" id="aiClearLayoutBtn" title="กลับไปแสดงข้อความปกติ">ใช้ข้อความเดิม</button>` : ""}
+                  <span class="font-mono-code" id="writerStatsText" style="font-size: 11px; color: var(--muted);">${charCount} ตัวอักษร · ${layout.totalPages} หน้า A4</span>
+                </div>
               </div>
               <textarea id="writerTextarea" class="field-textarea" placeholder="พิมพ์ข้อความ...">${esc(state.editorText)}</textarea>
+              <div id="aiProgressWrap" style="display: ${showProgress ? "block" : "none"}; margin-top: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-hairline);">
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; margin-bottom: 5px;">
+                  <span id="aiProgressLabel" style="font-weight: 600; color: var(--ink-strong);">${esc(state.aiStatusText || "พร้อมจัดระเบียบ")}</span>
+                  <span id="aiProgressPercent" class="font-mono-code" style="font-weight: 700; color: var(--primary);">${Math.round(state.aiProgress)}%</span>
+                </div>
+                <div style="width: 100%; height: 5px; border-radius: 99px; background: var(--border-hairline); overflow: hidden;">
+                  <div id="aiProgressBar" style="width: ${Math.max(0, Math.min(100, state.aiProgress))}%; height: 100%; border-radius: 99px; background: var(--primary); transition: width 0.2s ease;"></div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -4507,6 +4568,216 @@
     document.getElementById("normResetColorBtn")?.addEventListener("click", () => applyColorToSel(null));
   }
 
+  let aiProgressTimer = null;
+  let aiAbortController = null;
+
+  function updateAiProgressUI(percent, label, visible = true) {
+    state.aiProgress = Math.max(0, Math.min(100, percent));
+    state.aiStatusText = label;
+    const wrap = document.getElementById("aiProgressWrap");
+    const lbl = document.getElementById("aiProgressLabel");
+    const pct = document.getElementById("aiProgressPercent");
+    const bar = document.getElementById("aiProgressBar");
+    if (wrap) wrap.style.display = visible ? "block" : "none";
+    if (lbl) lbl.textContent = label;
+    if (pct) pct.textContent = `${Math.round(state.aiProgress)}%`;
+    if (bar) bar.style.width = `${state.aiProgress}%`;
+  }
+
+  function extractAiJsonObject(raw) {
+    if (!raw || typeof raw !== "string") return null;
+    let s = raw.trim();
+    if (s.startsWith("```")) {
+      s = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    }
+    try { return JSON.parse(s); } catch (_) {}
+    const first = s.indexOf("{");
+    const last = s.lastIndexOf("}");
+    if (first !== -1 && last > first) {
+      try { return JSON.parse(s.slice(first, last + 1)); } catch (_) {}
+    }
+    return null;
+  }
+
+  function normalizeGptBlocks(rawBlocks) {
+    if (!Array.isArray(rawBlocks) || rawBlocks.length === 0) return null;
+    const out = [];
+    for (const b of rawBlocks) {
+      if (!b || typeof b !== "object") continue;
+      const segs = Array.isArray(b.segments)
+        ? b.segments
+        : (typeof b.text === "string" ? [{ text: b.text, color: b.color || null, bold: Boolean(b.bold), scale: b.scale }] : []);
+      const cleanSegs = [];
+      for (const s of segs) {
+        if (!s || typeof s.text !== "string") continue;
+        const hex = typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color.trim()) ? s.color.trim() : null;
+        const sc = Math.max(0.88, Math.min(1.32, Number(s.scale) || (b.type === "title" ? 1.24 : b.type === "heading" ? 1.14 : 1)));
+        cleanSegs.push({ text: s.text, color: hex, bold: Boolean(s.bold || b.type === "title" || b.type === "heading"), scale: sc });
+      }
+      if (cleanSegs.length === 0) continue;
+      out.push({
+        type: b.type || "body",
+        align: ["left", "center", "right"].includes(b.align) ? b.align : (b.type === "title" ? "center" : "left"),
+        indent: Math.min(2, Math.max(0, Number(b.indent) || (b.type === "bullet" ? 1 : 0))),
+        firstLineIndent: Boolean(b.firstLineIndent),
+        spaceBefore: Math.min(2.0, Math.max(0, Number(b.spaceBefore) || (b.type === "heading" ? 0.9 : b.type === "bullet" ? 0.22 : 0.35))),
+        keepWithNext: Boolean(b.keepWithNext || b.type === "title" || b.type === "heading" || b.type === "subheading"),
+        pageBreakBefore: Boolean(b.pageBreakBefore),
+        segments: cleanSegs
+      });
+    }
+    return out.length > 0 ? out : null;
+  }
+
+  function ensureNoTextDropped(originalText, blocks) {
+    if (!Array.isArray(blocks) || blocks.length === 0) return null;
+    const origCompact = originalText.replace(/\s+/g, "");
+    const aiCompact = aiBlocksToPlainText(blocks).replace(/\s+/g, "");
+    if (!origCompact || aiCompact === origCompact) return blocks;
+
+    let matchedOrigPos = 0;
+    let aiPtr = 0;
+    for (let i = 0; i < originalText.length && aiPtr < aiCompact.length; i++) {
+      const ch = originalText[i];
+      if (/\s/.test(ch)) {
+        matchedOrigPos = i + 1;
+        continue;
+      }
+      if (ch === aiCompact[aiPtr]) {
+        aiPtr++;
+        matchedOrigPos = i + 1;
+      } else {
+        const look = aiCompact.indexOf(ch, aiPtr);
+        if (look !== -1 && look - aiPtr <= 6) {
+          aiPtr = look + 1;
+          matchedOrigPos = i + 1;
+        } else {
+          break;
+        }
+      }
+    }
+    const remainder = originalText.slice(matchedOrigPos).trim();
+    if (remainder && aiPtr < origCompact.length) {
+      for (const line of remainder.split("\n")) {
+        blocks.push({
+          type: "body",
+          align: "left",
+          indent: 0,
+          firstLineIndent: false,
+          spaceBefore: 0.3,
+          keepWithNext: false,
+          pageBreakBefore: false,
+          segments: [{ text: line, color: null, bold: false, scale: 1 }]
+        });
+      }
+    }
+    return blocks;
+  }
+
+  async function runGpt6SolOrganize(text) {
+    const trimmed = (text || "").trim();
+    if (!trimmed) {
+      showToast("กรุณาพิมพ์ข้อความก่อนจัดระเบียบด้วย AI", "warning");
+      return;
+    }
+
+    if (aiAbortController) aiAbortController.abort();
+    clearInterval(aiProgressTimer);
+    aiAbortController = new AbortController();
+    const signal = aiAbortController.signal;
+
+    state.aiProcessing = true;
+    const orgBtn = document.getElementById("aiOrganizeBtn");
+    if (orgBtn) { orgBtn.disabled = true; orgBtn.textContent = "กำลังจัดระเบียบ..."; }
+    updateAiProgressUI(10, "กำลังส่งข้อความให้ gpt-6-sol จัดระเบียบ...", true);
+
+    aiProgressTimer = setInterval(() => {
+      if (!state.aiProcessing) { clearInterval(aiProgressTimer); return; }
+      if (state.aiProgress < 88) {
+        const step = state.aiProgress < 45 ? 7 : state.aiProgress < 75 ? 3.5 : 1;
+        const nextPct = Math.min(88, state.aiProgress + step);
+        const msg = nextPct < 45 ? "AI กำลังวิเคราะห์โครงสร้างข้อความ..." : "AI กำลังจัดบรรทัด ตัวหนา และสีหมึก...";
+        updateAiProgressUI(nextPct, msg, true);
+      }
+    }, 180);
+
+    const prompt = `จัดระเบียบข้อความต่อไปนี้เพื่อพิมพ์ลงกระดาษ A4 ด้วยลายมือให้สวยงาม อ่านง่าย เป็นระเบียบ
+
+กฎเหล็ก (ห้ามฝ่าฝืนเด็ดขาด):
+1. ห้ามตัดข้อความต้นฉบับออกแม้แต่ตัวเดียว ห้ามสรุป ห้ามย่อ ห้ามดัดแปลงคำ ต้องคงคำ ตัวเลข และสัญลักษณ์ทุกตัวจากต้นฉบับ 100%
+2. จัดระเบียบโครงสร้างให้สวยงาม โปร่ง ไม่ติดกันเป็นก้อน:
+   - แยกหัวเรื่อง (type:"title", align:"center", scale:1.24, bold:true)
+   - แยกหัวข้อ/หมวดหมู่ (type:"heading" หรือ "subheading", spaceBefore:0.9, scale:1.14, bold:true)
+   - แยกรายการย่อย (type:"bullet", indent:1 หรือ 2, spaceBefore:0.22)
+   - ย่อหน้าเนื้อหา (type:"body", firstLineIndent:true ถ้ายาว, spaceBefore:0.35)
+   - บรรทัดสรุป/คำเตือนสำคัญ (type:"summary", spaceBefore:0.65, bold:true)
+   - ขึ้นบรรทัดใหม่ให้สวยงามตามธรรมชาติและตั้ง pageBreakBefore:true เฉพาะเมื่อเหมาะขึ้นหน้า A4 ใหม่
+3. ใส่ตัวหนา ("bold":true) และใส่สีหมึก ("color":"#1E3A8A" / "#6D28D9" / "#0F766E" / "#0369A1" / "#B45309" / "#B91C1C") ให้หัวข้อ จุดเน้น และคำสำคัญ ส่วนข้อความทั่วไปให้ color:null, bold:false
+4. ตอบเป็น JSON เท่านั้น:
+{"blocks":[{"type":"title|heading|subheading|bullet|body|summary","align":"left|center|right","indent":0,"firstLineIndent":false,"spaceBefore":0.35,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับตรงตัว","color":"#1E3A8A หรือ null","bold":false,"scale":1.0}]}]}
+
+ข้อความต้นฉบับ:
+${text}`;
+
+    try {
+      const reqCtrl = new AbortController();
+      const onAbort = () => reqCtrl.abort();
+      signal.addEventListener("abort", onAbort, { once: true });
+      const tid = setTimeout(() => reqCtrl.abort(), 45000);
+
+      const res = await fetch(MAXPLUS_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${MAXPLUS_API_KEY}`
+        },
+        body: JSON.stringify({
+          model: MAXPLUS_MODEL,
+          temperature: 0.1,
+          messages: [
+            { role: "system", content: "You format user text into structured JSON blocks for handwriting layout. Never omit, summarize, or alter any character of the original text. Output valid JSON only." },
+            { role: "user", content: prompt }
+          ]
+        }),
+        signal: reqCtrl.signal
+      });
+      clearTimeout(tid);
+      signal.removeEventListener("abort", onAbort);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const data = await res.json();
+      clearInterval(aiProgressTimer);
+      updateAiProgressUI(94, "กำลังจัดวางลงกระดาษ A4...", true);
+
+      const content = data?.choices?.[0]?.message?.content || "";
+      const parsed = extractAiJsonObject(content);
+      const rawBlocks = Array.isArray(parsed) ? parsed : parsed?.blocks;
+      const norm = normalizeGptBlocks(rawBlocks);
+      const blocks = ensureNoTextDropped(text, norm);
+      if (!blocks) throw new Error("รูปแบบผลลัพธ์ AI ไม่ถูกต้อง");
+
+      if (state.editorText !== text) return;
+      state.aiLayoutData = blocks;
+      state.aiLayoutSourceText = text;
+      state.aiProcessing = false;
+      state.previewEditMode = false;
+      drawWriterPaper();
+      renderMissingCharsBox();
+      updateAiProgressUI(100, "จัดระเบียบด้วย AI (gpt6sol) เรียบร้อย", true);
+      renderWriter();
+    } catch (err) {
+      clearInterval(aiProgressTimer);
+      if (err?.name === "AbortError") return;
+      state.aiProcessing = false;
+      console.warn("[Laimue gpt-6-sol] Failed:", err);
+      if (state.editorText === text) {
+        updateAiProgressUI(0, `จัดระเบียบไม่สำเร็จ (${err?.message || "เชื่อมต่อไม่ได้"})`, true);
+        const btn = document.getElementById("aiOrganizeBtn");
+        if (btn) { btn.disabled = false; btn.textContent = "จัดระเบียบด้วย AI"; }
+      }
+    }
+  }
+
   function drawWriterPaper() {
     const modeLbl = document.getElementById("previewModeLabel");
     if (modeLbl) {
@@ -4530,8 +4801,12 @@
     }
 
     const p = getActiveProfile();
-    state.assignments = buildAssignments(state.editorText, p.samplesByChar, state.assignments, state.writerSeed, false);
-    const layout = layoutDocument(state.editorText, p.samplesByChar, state.settings, state.assignments, state.writerSeed);
+    const activeAiBlocks = (state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
+      ? state.aiLayoutData
+      : null;
+    const effectiveText = activeAiBlocks ? aiBlocksToPlainText(activeAiBlocks) : state.editorText;
+    state.assignments = buildAssignments(effectiveText, p.samplesByChar, state.assignments, state.writerSeed, false);
+    const layout = layoutDocument(effectiveText, p.samplesByChar, state.settings, state.assignments, state.writerSeed, activeAiBlocks);
     state.lastLayout = layout;
 
     const container = document.getElementById("writerPagesContainer");
@@ -4612,7 +4887,11 @@
   function bindWriterEvents() {
     const doReshuffle = () => {
       state.writerSeed = Math.floor(Math.random() * 1000000) + 1;
-      state.assignments = buildAssignments(state.editorText, getActiveProfile().samplesByChar, state.assignments, state.writerSeed, true);
+      const activeAiBlocks = (state.aiLayoutData && state.aiLayoutSourceText === state.editorText)
+        ? state.aiLayoutData
+        : null;
+      const effectiveText = activeAiBlocks ? aiBlocksToPlainText(activeAiBlocks) : state.editorText;
+      state.assignments = buildAssignments(effectiveText, getActiveProfile().samplesByChar, state.assignments, state.writerSeed, true);
       drawWriterPaper();
       showToast("สุ่มลายมือใหม่ทั้งหมดแล้ว");
     };
@@ -4678,6 +4957,19 @@
       }
       schedulePaperRedraw(50);
     }));
+
+    document.getElementById("aiOrganizeBtn")?.addEventListener("click", () => {
+      runGpt6SolOrganize(state.editorText);
+    });
+    document.getElementById("aiClearLayoutBtn")?.addEventListener("click", () => {
+      if (aiAbortController) aiAbortController.abort();
+      clearInterval(aiProgressTimer);
+      state.aiProcessing = false;
+      state.aiLayoutData = null;
+      state.aiLayoutSourceText = "";
+      updateAiProgressUI(0, "", false);
+      renderWriter();
+    });
 
     document.getElementById("previewEnterEditBtn")?.addEventListener("click", () => {
       state.previewEditMode = true;
