@@ -2779,7 +2779,16 @@
           lineGroups[lineGroups.length - 1].push({ text: parts[pi], color: seg.color ?? null, bold: Boolean(seg.bold), scale: seg.scale ?? 1 });
         }
       }
+      if (Array.isArray(aiBlocks) && aiBlocks.length > 0 && lineGroups.length > 1) {
+        while (lineGroups.length > 1 && lineGroups[lineGroups.length - 1].every(s => !s.text)) {
+          lineGroups.pop();
+        }
+      }
       lineGroups.forEach((lg, li) => {
+        if (Array.isArray(aiBlocks) && aiBlocks.length > 0 && lg.every(s => !s.text.trim())) {
+          const prevBlk = blocks[blocks.length - 1];
+          if (prevBlk && prevBlk.segments.every(s => !s.text.trim())) return;
+        }
         blocks.push({
           ...blk,
           spaceBefore: li === 0 ? blk.spaceBefore : 0,
@@ -2963,11 +2972,10 @@
       }
       let extraGap = 0;
       if (curPageRows.length > 0) {
-        let blankLines = Math.min(2, Math.max(0, Math.round(pb.spaceBefore)));
-        if (prevPb?.type === "title" || pb.type === "heading" || pb.type === "subheading" || pb.type === "summary") {
-          blankLines = Math.max(1, blankLines);
-        } else if (prevPb?.type === "bullet" && pb.type !== "bullet") {
-          blankLines = Math.max(1, blankLines);
+        const prevRowEmpty = curPageRows[curPageRows.length - 1].glyphs.length === 0;
+        let blankLines = prevRowEmpty ? 0 : Math.min(1, Math.max(0, Math.round(pb.spaceBefore)));
+        if (!prevRowEmpty && (prevPb?.type === "title" || pb.type === "heading")) {
+          blankLines = 1;
         }
         extraGap = blankLines * lineStep;
       }
@@ -4609,9 +4617,11 @@
       const cleanSegs = [];
       for (const s of segs) {
         if (!s || typeof s.text !== "string") continue;
+        const cleanText = s.text.replace(/\n+$/, "");
+        if (!cleanText && segs.length > 1) continue;
         const hex = typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color.trim()) ? s.color.trim() : null;
         const sc = Math.max(0.92, Math.min(1.22, Number(s.scale) || (b.type === "title" ? 1.16 : b.type === "heading" ? 1.08 : 1)));
-        cleanSegs.push({ text: s.text, color: hex, bold: false, scale: sc });
+        cleanSegs.push({ text: cleanText, color: hex, bold: false, scale: sc });
       }
       if (cleanSegs.length === 0) continue;
       out.push({
@@ -4619,7 +4629,7 @@
         align: ["left", "center", "right"].includes(b.align) ? b.align : (b.type === "title" ? "center" : "left"),
         indent: 0,
         firstLineIndent: false,
-        spaceBefore: Math.min(2.0, Math.max(0, Number(b.spaceBefore) || (b.type === "heading" ? 1 : 0))),
+        spaceBefore: Math.min(1, Math.max(0, Number(b.spaceBefore) || 0)),
         keepWithNext: Boolean(b.keepWithNext || b.type === "title" || b.type === "heading" || b.type === "subheading"),
         pageBreakBefore: Boolean(b.pageBreakBefore),
         segments: cleanSegs
@@ -4704,13 +4714,12 @@
 
 กฎเหล็ก (ห้ามฝ่าฝืนเด็ดขาด):
 1. ห้ามตัดข้อความต้นฉบับออกแม้แต่ตัวเดียว ห้ามสรุป ห้ามย่อ ห้ามดัดแปลงคำ ต้องคงคำ ตัวเลข และสัญลักษณ์ทุกตัวจากต้นฉบับ 100%
-2. จัดระเบียบเนื้อหาให้เป็นระเบียบ ชิดแนวเดียวกัน ไม่ต้องย่อหน้า และไม่ต้องใส่ตัวหนา:
-   - แยกหัวเรื่อง (type:"title", align:"center", scale:1.16)
-   - แยกหัวข้อ/หมวดหมู่ (type:"heading" หรือ "subheading", spaceBefore:1, scale:1.08)
-   - แยกรายการย่อย (type:"bullet", spaceBefore:0)
-   - เนื้อหาปกติ (type:"body", spaceBefore:0)
-   - บรรทัดสรุป/คำเตือนสำคัญ (type:"summary", spaceBefore:1)
-   - ขึ้นบรรทัดใหม่ให้สวยงามตามธรรมชาติและตั้ง pageBreakBefore:true เฉพาะเมื่อเหมาะขึ้นหน้า A4 ใหม่
+2. จัดระเบียบเนื้อหาให้ต่อเนื่องเป็นระเบียบ ชิดแนวเดียวกัน ไม่ต้องย่อหน้า ไม่ต้องใส่ตัวหนา และ**อย่าเว้นบรรทัดว่างเยอะ**:
+   - แยกหัวเรื่อง (type:"title", align:"center", scale:1.16, spaceBefore:0)
+   - แยกหัวข้อ/หมวดหมู่ (type:"heading" หรือ "subheading", spaceBefore:1 เฉพาะก่อนขึ้นหัวข้อใหญ่ใหม่, scale:1.08)
+   - รายการย่อย (type:"bullet", spaceBefore:0), เนื้อหา (type:"body", spaceBefore:0), สรุป (type:"summary", spaceBefore:0)
+   - ห้ามใส่ \n ท้ายข้อความใน segments และห้ามเว้นบรรทัดว่างเกิน 1 บรรทัดเด็ดขาด ให้เนื้อหาต่อเนื่องติดกันพอดี (เว้น 1 บรรทัดเฉพาะก่อนขึ้นหัวข้อใหญ่ใหม่เท่านั้น)
+   - ตั้ง pageBreakBefore:true เฉพาะเมื่อเหมาะขึ้นหน้า A4 ใหม่
 3. เน้นใส่สีหมึก ("color":"#1E3A8A" / "#6D28D9" / "#0F766E" / "#0369A1" / "#B45309" / "#B91C1C") ให้หัวข้อ จุดเน้น และคำสำคัญ ส่วนข้อความทั่วไปให้ color:null (ไม่ต้องใส่ bold หรือ indent)
 4. ตอบเป็น JSON เท่านั้น:
 {"blocks":[{"type":"title|heading|subheading|bullet|body|summary","align":"left|center|right","spaceBefore":0,"keepWithNext":false,"pageBreakBefore":false,"segments":[{"text":"ข้อความต้นฉบับตรงตัว","color":"#1E3A8A หรือ null","scale":1.0}]}]}
